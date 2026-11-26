@@ -73,6 +73,7 @@ class SingleCde extends Composer
         return [
             'lesson_family' => $lesson_metadata['family'],
             'lesson_metadata' => $lesson_metadata,
+            'lesson_tags' => $this->lessonTags((int) get_the_ID()),
             'is_completed' => in_array(get_the_ID(), $completed_lessons, true),
             'has_access' => $has_access,
             'lesson_presentation' => $has_access && class_exists(\EspacioSutil\Presentations\Service::class) ? \EspacioSutil\Presentations\Service::view((int) get_the_ID()) : null,
@@ -82,6 +83,20 @@ class SingleCde extends Composer
             'lesson_quiz' => $this->buildLessonQuiz(),
             'featured_media' => $this->prepareFeaturedMedia($lesson_subindex['chapters'] ?? []),
         ];
+    }
+
+    private function lessonTags(int $postId): array
+    {
+        $terms = get_the_terms($postId, 'etiqueta_cde');
+        $tags = [];
+        foreach (is_array($terms) ? $terms : [] as $term) {
+            $url = get_term_link($term);
+            if (!is_wp_error($url)) {
+                $tags[] = ['name' => $term->name, 'url' => $url];
+            }
+        }
+
+        return $tags;
     }
 
     /**

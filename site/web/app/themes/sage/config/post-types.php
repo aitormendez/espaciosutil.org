@@ -166,6 +166,18 @@ return [
             ],
         ],
 
+        'etiqueta_cde' => [
+            'post_types' => ['cde'],
+            'hierarchical' => false,
+            'show_in_rest' => true,
+            'show_admin_column' => true,
+            'rewrite' => ['slug' => 'etiquetas-cde', 'with_front' => false],
+            'names' => [
+                'singular' => 'Etiqueta de lección',
+                'plural' => 'Etiquetas de lecciones',
+            ],
+        ],
+
         'nivel_cde' => [
             'post_types' => ['cde'],
             'meta_box' => 'simple',

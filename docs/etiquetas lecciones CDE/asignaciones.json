@@ -1,0 +1,1456 @@
+{
+  "taxonomia": "etiqueta_cde",
+  "terminos": [
+    {
+      "name": "guías de estudio",
+      "slug": "guias-de-estudio",
+      "description": "Orientaciones para situarse en una obra, distinguir sus partes y elegir cómo estudiarla."
+    },
+    {
+      "name": "historia de los movimientos espirituales",
+      "slug": "historia-de-los-movimientos-espirituales",
+      "description": "Origen, expansión y transformación de las comunidades e instituciones que transmiten una enseñanza."
+    },
+    {
+      "name": "historia editorial",
+      "slug": "historia-editorial",
+      "description": "Cómo se transcribieron, revisaron, publicaron o preservaron los textos y sus distintas versiones."
+    },
+    {
+      "name": "conflictos jurídicos",
+      "slug": "conflictos-juridicos",
+      "description": "Pleitos, derechos de autor y decisiones judiciales que afectaron a una comunidad o a la circulación de sus materiales."
+    },
+    {
+      "name": "revelación",
+      "slug": "revelacion",
+      "description": "El origen, propósito, alcance y límites que una enseñanza atribuye a la comunicación de un mensaje espiritual."
+    },
+    {
+      "name": "guías espirituales",
+      "slug": "guias-espirituales",
+      "description": "La identidad, el carácter y la función que una enseñanza atribuye a sus maestros o interlocutores espirituales."
+    },
+    {
+      "name": "biografía",
+      "slug": "biografia",
+      "description": "Trayectoria de personas que recibieron, interpretaron o difundieron una enseñanza."
+    },
+    {
+      "name": "cosmología",
+      "slug": "cosmologia",
+      "description": "Relatos sobre el origen, la organización y el funcionamiento del universo y sus distintos ámbitos."
+    },
+    {
+      "name": "naturaleza de Dios",
+      "slug": "naturaleza-de-dios",
+      "description": "Atributos, personalidad y formas de manifestación de lo divino según las obras estudiadas."
+    },
+    {
+      "name": "canalización",
+      "slug": "canalizacion",
+      "description": "Cómo se describe, aprende o examina la recepción de mensajes atribuidos a otra conciencia."
+    },
+    {
+      "name": "discernimiento",
+      "slug": "discernimiento",
+      "description": "Criterios para examinar mensajes, testimonios o figuras de autoridad y formar un juicio propio."
+    },
+    {
+      "name": "recepción crítica",
+      "slug": "recepcion-critica",
+      "description": "Objeciones, controversias y lecturas externas de una obra, sus portavoces o sus instituciones."
+    },
+    {
+      "name": "percepción extrasensorial",
+      "slug": "percepcion-extrasensorial",
+      "description": "Experiencias, ejercicios e investigaciones sobre formas de percepción que trascienden los sentidos ordinarios."
+    },
+    {
+      "name": "reencarnación",
+      "slug": "reencarnacion",
+      "description": "Relatos y prácticas que exploran la continuidad del ser a través de distintas vidas."
+    },
+    {
+      "name": "autoconocimiento",
+      "slug": "autoconocimiento",
+      "description": "Observación de la propia experiencia, los hábitos y las creencias para comprender cómo se vive y se decide."
+    },
+    {
+      "name": "creación de la realidad",
+      "slug": "creacion-de-la-realidad",
+      "description": "Enseñanzas que relacionan la actividad de la conciencia con la formación de la materia y los acontecimientos."
+    },
+    {
+      "name": "multidimensionalidad",
+      "slug": "multidimensionalidad",
+      "description": "Coexistencia de planos de existencia, realidades probables o expresiones simultáneas de una identidad."
+    },
+    {
+      "name": "tiempo y eternidad",
+      "slug": "tiempo-y-eternidad",
+      "description": "Cómo se relacionan el tiempo vivido, la simultaneidad y aquello que una enseñanza considera eterno."
+    },
+    {
+      "name": "identidad espiritual",
+      "slug": "identidad-espiritual",
+      "description": "La relación entre el yo cotidiano, la conciencia y las dimensiones más amplias del ser."
+    },
+    {
+      "name": "libre albedrío",
+      "slug": "libre-albedrio",
+      "description": "Capacidad de elegir y responsabilidad personal por las decisiones y sus consecuencias."
+    },
+    {
+      "name": "conciencia colectiva",
+      "slug": "conciencia-colectiva",
+      "description": "Formas de conciencia compartida que conservan o relacionan las perspectivas individuales."
+    },
+    {
+      "name": "Jesús",
+      "slug": "jesus",
+      "description": "El papel de Jesús como maestro, interlocutor o figura de revelación en la obra estudiada."
+    },
+    {
+      "name": "práctica cotidiana",
+      "slug": "practica-cotidiana",
+      "description": "Cómo se lleva una enseñanza a decisiones, relaciones y dificultades concretas de la vida diaria."
+    },
+    {
+      "name": "perdón",
+      "slug": "perdon",
+      "description": "Reconocimiento y transformación del juicio, el miedo y el conflicto mediante el perdón."
+    },
+    {
+      "name": "realidad e ilusión",
+      "slug": "realidad-e-ilusion",
+      "description": "Criterios para distinguir lo real de las apariencias y comprender el papel de la percepción."
+    },
+    {
+      "name": "mente y corazón",
+      "slug": "mente-y-corazon",
+      "description": "Relación entre el pensamiento, el sentir y el conocimiento que una obra atribuye al corazón."
+    },
+    {
+      "name": "amor",
+      "slug": "amor",
+      "description": "El amor como capacidad que se cultiva y como criterio para actuar o relacionarse."
+    },
+    {
+      "name": "unidad",
+      "slug": "unidad",
+      "description": "Enseñanzas sobre la pertenencia a un todo y sus implicaciones para la identidad y las relaciones."
+    },
+    {
+      "name": "diálogo con Dios",
+      "slug": "dialogo-con-dios",
+      "description": "La interlocución personal con Dios, las formas que adopta y su significado para quien la vive."
+    },
+    {
+      "name": "evolución de la humanidad",
+      "slug": "evolucion-de-la-humanidad",
+      "description": "Ciclos y transformaciones colectivas a través de los que una obra interpreta el devenir humano."
+    },
+    {
+      "name": "ascensión",
+      "slug": "ascension",
+      "description": "Relatos y enseñanzas sobre el tránsito hacia otra condición espiritual y el camino que conduce a ella."
+    },
+    {
+      "name": "aprendizaje espiritual",
+      "slug": "aprendizaje-espiritual",
+      "description": "El papel del maestro, del estudiante y de la experiencia en el aprendizaje o en el tránsito más allá de él."
+    },
+    {
+      "name": "cristianismo",
+      "slug": "cristianismo",
+      "description": "Relación de una enseñanza con las tradiciones, símbolos o doctrinas del cristianismo."
+    },
+    {
+      "name": "profecía",
+      "slug": "profecia",
+      "description": "Anuncios sobre futuros posibles y su interpretación, evolución o efecto en una comunidad."
+    }
+  ],
+  "lecciones": [
+    {
+      "clave_leccion": "cde:01:00:0.1",
+      "sha256_post_content": "a485ac62324f7a949e04661cdf6eb051c240ab025c2e04983ff7cdaf6712c730",
+      "etiquetas": [
+        "guias-de-estudio",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2",
+      "sha256_post_content": "0b6cc0e11e3652762ae3f81bf4072ae5c611b6cbf96410e7d3ec932feaa3daa4",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.1",
+      "sha256_post_content": "792da3aeeb6a278196abcaa42edecf3d2377f66e62ca6389e9de5757c08ebaab",
+      "etiquetas": [
+        "revelacion",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.2.4.1",
+      "sha256_post_content": "3b359edb4f8c5b43a23592b6ac37e0789df770d3db4df17f9f4b02f42bb32d34",
+      "etiquetas": [
+        "revelacion",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.2.4.2",
+      "sha256_post_content": "4394d9895c7994cb1b98956c07b6d54563d6e6fd3f52db0c61d8d01044b41362",
+      "etiquetas": [
+        "cosmologia",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.2",
+      "sha256_post_content": "8356615bdcca4a0396949ba08954d2b3352b6ac116970e8a32996698913081b6",
+      "etiquetas": [
+        "historia-editorial",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.2.4.3",
+      "sha256_post_content": "039865573933687f02d9392bc023c0204ba48262aa9827599bed86222940d804",
+      "etiquetas": [
+        "guias-espirituales",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.3",
+      "sha256_post_content": "3f62ba867ef36aaa77c88a84c5a66d6b16ab2d5381dc594c2ec15b6d63c08f66",
+      "etiquetas": [
+        "historia-editorial",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.3.4.1",
+      "sha256_post_content": "d5b5e24bbb122287a8af32d67f282f75f88439733e2c0e3b6ae60b4bede2e378",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.4",
+      "sha256_post_content": "5797b95ab77bd1fe0b38eb4e96df0bc6e54b65b2b2a0796d3c191bf6b0d6dfb9",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.5",
+      "sha256_post_content": "9f8c098ef293bff9150d1f39c01605c1a9506187bb719fc0b191e84d3ddf0eef",
+      "etiquetas": [
+        "conflictos-juridicos",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3",
+      "sha256_post_content": "ca02d7768346ea37942312e85c4f2b7b7972764258f057e3704686ee82c95d39",
+      "etiquetas": [
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.1.1",
+      "sha256_post_content": "6bd4010ccfa7aa3afa8339ee5b29febc2ec35d1777107fbe272f907bbdc748ce",
+      "etiquetas": [
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.1.1.2.1",
+      "sha256_post_content": "a938605113dec2669032939e51583c85b091ebc6d470b2a5ce12692994a7ad66",
+      "etiquetas": [
+        "guias-espirituales",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.1.1.3.1.a",
+      "sha256_post_content": "4520b731e284c4909390e758c0e847aa78c3199c1d4525ac073a279a0a049f60",
+      "etiquetas": [
+        "evolucion-de-la-humanidad",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.1.1.3.1.b",
+      "sha256_post_content": "093e24a83d678e5f501022eb27f5d3a7e06dcd13a3a474cfd48d4b05e561ab25",
+      "etiquetas": [
+        "revelacion",
+        "evolucion-de-la-humanidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.1.1.4.1",
+      "sha256_post_content": "2ae51456b5fc27d2bffffb508fc19adcea982aec17eb2710d7eab4ee9f44a678",
+      "etiquetas": [
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.2.1",
+      "sha256_post_content": "befa8bf6a9f6cbcb1211b694964fa1626346d79c5b0afa29117b9af93d656c27",
+      "etiquetas": [
+        "guias-espirituales",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.2.2.6",
+      "sha256_post_content": "dbbc202436a56d6e313be7bff90822ac7123be7797d7b27bf1bb8cc6a399ee3e",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.3.3.1",
+      "sha256_post_content": "375b22172d7984122dfb65e681cc5e8c3da876556596fe5a6f6bdbf73480943e",
+      "etiquetas": [
+        "biografia",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.4",
+      "sha256_post_content": "331dba2b38cd4b13e60b6166f4e17202fb1dc80d495730a825d4aec99d36db3e",
+      "etiquetas": [
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:00:0.5",
+      "sha256_post_content": "f71d680da5dc68df9bc30c13eee16cbfdccf6d1c5f56d01cf31c2a99543431fb",
+      "etiquetas": [
+        "revelacion",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.1",
+      "sha256_post_content": "a17dd911efa654770d403edd717f015cfcde23b950335d8606e229409ee44c91",
+      "etiquetas": [
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3",
+      "sha256_post_content": "a5ca889bf4aa5ab26d612a5b8adc31441cc8e58ec1bce73fe97057594933d6b5",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3.6.1",
+      "sha256_post_content": "7fa55c55e8c299a337b9b2587edaa34bbbea112cc81442fdb2331caa2afce682",
+      "etiquetas": [
+        "canalizacion",
+        "autoconocimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3.7.1",
+      "sha256_post_content": "f790e298514c9434dc739c933393a837392574fc6693b9d9b288fbe05a736b3a",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.4",
+      "sha256_post_content": "65bc97f0884042f459d06b34947e4eac899b62107ee0881a09450b9b2bc31026",
+      "etiquetas": [
+        "guias-de-estudio",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.5",
+      "sha256_post_content": "7ce81e0f3d6039a2ee49fc26515a23c3161b8f23131ad68a81e51fe43e98f596",
+      "etiquetas": [
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.5.2.1",
+      "sha256_post_content": "5c3d2924f8d22d16ffb2a00efb4e98fac90397c5754c0d1004a02e78fa272c1a",
+      "etiquetas": [
+        "recepcion-critica",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.5.3.1",
+      "sha256_post_content": "3f79881848d0ec9074fde634e7127428f414949478c0d9db4edb2ac2a1ddd2d5",
+      "etiquetas": [
+        "recepcion-critica",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2",
+      "sha256_post_content": "df41d90c932792fea1f1b4cd51f7933521149e2cce148a0c666c287400f24bda",
+      "etiquetas": [
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2.2.1",
+      "sha256_post_content": "06fa59c50bb16ba3bdd27f9c3dc717909ecc51edabec314e308666c48d21455c",
+      "etiquetas": [
+        "canalizacion",
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2.2.2",
+      "sha256_post_content": "45a6011b726bd59ea018af15d9adfe0fb1b5f4f1a9edec53fb6ef944d9389793",
+      "etiquetas": [
+        "discernimiento",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2.4.1",
+      "sha256_post_content": "6df84250820b9dc67b293b4e4b6e01a23632bdae6b0178573966bbc865c8d4d3",
+      "etiquetas": [
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2.2.1.2.1",
+      "sha256_post_content": "68b6453a41e6491fb23917a459e521b4daeff41cc7edb1f6ef8fa894d37a095f",
+      "etiquetas": [
+        "percepcion-extrasensorial",
+        "reencarnacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.2.4.1.7.1",
+      "sha256_post_content": "0c7ab5b5178f6acdf170041de0ab909f169ac2baa4de13538e411eee733d6ee2",
+      "etiquetas": [
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3.6.2",
+      "sha256_post_content": "e2a4db14a345f057defe2fbb4eb3e26c49279e7f8be7761304b080e0b946b8ec",
+      "etiquetas": [
+        "percepcion-extrasensorial",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3.6.2.2.1",
+      "sha256_post_content": "e2a4db14a345f057defe2fbb4eb3e26c49279e7f8be7761304b080e0b946b8ec",
+      "etiquetas": [
+        "percepcion-extrasensorial",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:00:0.3.6.2.5.1",
+      "sha256_post_content": "7a24d0a19303686da96f9bcd4348dd33b597707990562470ce2a361f6c0e7d5e",
+      "etiquetas": [
+        "reencarnacion",
+        "percepcion-extrasensorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:00:00:0.1",
+      "sha256_post_content": "1533aaa709223b28c5806ae52be6c089598c48f9360ec47b443d4f1710297cef",
+      "etiquetas": [
+        "guias-de-estudio",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.1",
+      "sha256_post_content": "6ad9f63138c9538546637a05c8ea0316209fc71314a027a908f5beac6b547694",
+      "etiquetas": [
+        "guias-de-estudio",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.1",
+      "sha256_post_content": "3644fc1d0befd7618e916a835fd7b94d7521a080de5ee7fc230f854ca22849eb",
+      "etiquetas": [
+        "creacion-de-la-realidad",
+        "realidad-e-ilusion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.2",
+      "sha256_post_content": "2c8d963018c5502aa71b74446050db572fdd1d3239afcfc8ae14f350bcc81da0",
+      "etiquetas": [
+        "jesus",
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.2",
+      "sha256_post_content": "89788d585c427d37fe8658d81283614a835ea1d3dec95e54b05d47e404e863c0",
+      "etiquetas": [
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.3",
+      "sha256_post_content": "7ef1e65e54691c0c0ba7ec1a6b65e0506b1e26a4f89186f602b283b70291bfd3",
+      "etiquetas": [
+        "biografia",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4",
+      "sha256_post_content": "56712727f93c713f1ce01f74913e00403848916b88e1a35080a50d0bd7b8eab7",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3",
+      "sha256_post_content": "3a2ddf21a7bf1e915e7e81a4fe4489f053545007386db19f6a0e09d868c33a69",
+      "etiquetas": [
+        "creacion-de-la-realidad",
+        "realidad-e-ilusion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.4",
+      "sha256_post_content": "9fb280667ce547f6b7082d3906ccab2ab226bb904f1c446f29dcf7d922041c31",
+      "etiquetas": [
+        "multidimensionalidad",
+        "identidad-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.2.1",
+      "sha256_post_content": "24e7a9f739703d24685c90b25e1b745174bb72ef7705eb96d740421675540d32",
+      "etiquetas": [
+        "historia-editorial",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.1",
+      "sha256_post_content": "89b981d3954c3585a6302e597d25f7442335438dacec499ae3434812ca3b1877",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia",
+        "guias-de-estudio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.2.1.2.1",
+      "sha256_post_content": "3f8a7b2c93dd2d6a1c2191b56818396b8e0f2531630cfa351195a955d41d2b9a",
+      "etiquetas": [
+        "biografia",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.2",
+      "sha256_post_content": "e8f7393b1240d9e47654991bb89b5d8466a6bbdf3e9857479e8d55f1db999f4a",
+      "etiquetas": [
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.1",
+      "sha256_post_content": "88c87dc4f65582c9859c645d91d0ee1d04948c5d65ce0b54fc2c3d8ee9508797",
+      "etiquetas": [
+        "guias-espirituales",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.5",
+      "sha256_post_content": "1d9dffb55a74ee19aa723d7ad3318e32be7e788f2605e3b7a7de5e6c941a26a0",
+      "etiquetas": [
+        "tiempo-y-eternidad",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.6",
+      "sha256_post_content": "5ea46c078b54c8e5e95a11aa60e8052e04ad9c4c127848567dee06c1d0b309b6",
+      "etiquetas": [
+        "multidimensionalidad",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.3.1",
+      "sha256_post_content": "734da4b20cef70474b386ad18429ce50404fbe88d928a2feccb86c0dc5107bfe",
+      "etiquetas": [
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.3.1.2.1",
+      "sha256_post_content": "a16cc6090eecf746fca10d11201d28ebf9390feb9dc7b2c537449d703869ba8d",
+      "etiquetas": [
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.3",
+      "sha256_post_content": "fde0228c924d5f12a676dd408406e15c87f48b0d6d6956f51767a5c75ea79520",
+      "etiquetas": [
+        "guias-espirituales",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.7",
+      "sha256_post_content": "bc573870420925c3c438044d070893cde22ce18f017adbf26b1465536db8927c",
+      "etiquetas": [
+        "identidad-espiritual",
+        "multidimensionalidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.4.1",
+      "sha256_post_content": "8c01d631c8be49e80aef9e07b2cc89cc9ea3c794033a0bedcfa3f65f085390a0",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.4.1.3.1",
+      "sha256_post_content": "653fe347d50ec12120a3749f648e2ac90a12c4969155cc0ce9b3bda9321668e4",
+      "etiquetas": [
+        "historia-editorial",
+        "guias-de-estudio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4",
+      "sha256_post_content": "6725273c7b71c089c5b89317c85293208a4f53213a92c81f0928ce15950fefe0",
+      "etiquetas": [
+        "biografia",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.1.1",
+      "sha256_post_content": "84ebb2694eb46767e8767623e03e08f9539359f63877226e4ff6dd57cb71b9ce",
+      "etiquetas": [
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.2",
+      "sha256_post_content": "abcf6bb8e5258cce61f49a4254d6717ed238b7e9a0be12f96c2d357accc6e86e",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.3",
+      "sha256_post_content": "a7f2b13cf66eaaaba8918404e4f79917187dabc280e1130959adf6f77afb4b24",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.8",
+      "sha256_post_content": "5886340315a3a5de354a565db6fe3ea5b877d2665bb513e61fbd24a611050ee5",
+      "etiquetas": [
+        "identidad-espiritual",
+        "libre-albedrio",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.3.1",
+      "sha256_post_content": "0dcf62b24bcd3da51139fc76519cf8d952fe9042e6bbb202fe0bfedc619b5ef0",
+      "etiquetas": [
+        "canalizacion",
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.4.1",
+      "sha256_post_content": "88e41913f057c56a4d1a3a702b4d85d630fb8e3a4ba8abbfd9712393c14535ce",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.4.1.4.1",
+      "sha256_post_content": "8768da6c94d16dee656d4360f676e3be2da213f47a18218d1e167e116b55e541",
+      "etiquetas": [
+        "jesus",
+        "revelacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.4",
+      "sha256_post_content": "e3079799ed34ca9abe61f3edbafc3dfbf6f288b08520df16d11652df6c3be5b8",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.2.3.1",
+      "sha256_post_content": "3670a69fa062921ebfbe3d67b761e5e5a61fb711bf99159b223532e8c34735d4",
+      "etiquetas": [
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.4.1.4.2",
+      "sha256_post_content": "f4bd444153cd469a10f0fbd20ec69d769b0a0aa1bf2f8cb1c9d2bbbd64ba4619",
+      "etiquetas": [
+        "revelacion",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.5.1",
+      "sha256_post_content": "1e0143581a78b8a15cbcad790777c670a62399a11d7742ed5641022092252d71",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.5.1",
+      "sha256_post_content": "fbec543ee64ac8d312965ca0a853dd3f6365497a7d6e01da20c6e5a1550ac9a0",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.2.4.1",
+      "sha256_post_content": "9d132d84b8feec43b6f389d9f76b515eebf780d2d0bc8cca7b47d14890517cfd",
+      "etiquetas": [
+        "creacion-de-la-realidad",
+        "conciencia-colectiva"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.5",
+      "sha256_post_content": "e9ae44efe7202dca0ac15e8f4a4ae5426279fa4d096ad0a61dde039894cf8b96",
+      "etiquetas": [
+        "naturaleza-de-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.6.1",
+      "sha256_post_content": "0f3c1618f9200fa57f9354866509a1534cc5fb07093c7985ca5ae908deb363f4",
+      "etiquetas": [
+        "conflictos-juridicos",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.5.1.6.1",
+      "sha256_post_content": "588c91c8c6ee2cd8557bd5969babc609d5a9d1d2bbfe60b55d378585823066c0",
+      "etiquetas": [
+        "canalizacion",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.6",
+      "sha256_post_content": "a776ea13014265c8dfa1891257ca48b775574d922657bfa30c7062a3a867491e",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "libre-albedrio",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.2.5.1",
+      "sha256_post_content": "e74c12aea744c6ca21019d76f719d54f99f61e085f8285645e13483f279d0f5b",
+      "etiquetas": [
+        "conciencia-colectiva",
+        "identidad-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.6.1.4.1",
+      "sha256_post_content": "2a7510c85e93b6594fc2d570c43ef0097949d6a128fb2158d9ac58e0d72e689e",
+      "etiquetas": [
+        "recepcion-critica",
+        "conflictos-juridicos"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.8.1",
+      "sha256_post_content": "76580998319bc1adfad1759d1eeca4e880d4051f95636ed477c2aa783713ac28",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.4.7.1",
+      "sha256_post_content": "430b9d4d2fa839764eef571e62bfa1ef04c24856a8cc7accc621c8dcb0be44c4",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.5.1.6.2",
+      "sha256_post_content": "dd3b7c16ad666a2c91397ffb668137979cc54ba2cf321c9b3bb2c7d071c6e23b",
+      "etiquetas": [
+        "conflictos-juridicos",
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.7",
+      "sha256_post_content": "299852194db63883671c7b269b1cee943d2b374443606e36fb4606078ada1c05",
+      "etiquetas": [
+        "naturaleza-de-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.2.5.2",
+      "sha256_post_content": "ea46d07f246f59b843c3300176261ddf6f9c7d2516519461aa2bf519ca4bb8fd",
+      "etiquetas": [
+        "conciencia-colectiva",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.5",
+      "sha256_post_content": "cb28af788fad5a0868c9d7b08291e880eb36efb1462f60d35faacfdaee919e86",
+      "etiquetas": [
+        "guias-de-estudio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.5.1.6.3",
+      "sha256_post_content": "0b24fbd4d8db9f2ed86679b448bb8b65650685f1016434a79880510e7fd1ba3a",
+      "etiquetas": [
+        "profecia",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.1",
+      "sha256_post_content": "299432f8ad97e542c463f2b17be11c4fc521835698fa3f994c2e1084a6fb8417",
+      "etiquetas": [
+        "biografia",
+        "dialogo-con-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.1",
+      "sha256_post_content": "1fde2e3117ebfe1cd4cb800070081269445616de49ff687c230894383853dbe9",
+      "etiquetas": [
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.1",
+      "sha256_post_content": "5c50a105b074fc59265da5b4ae052d4dce5f4f2aa5af78c7bc8e75f5971c672c",
+      "etiquetas": [
+        "revelacion",
+        "guias-de-estudio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.1",
+      "sha256_post_content": "759cf4eeac129dc0c74f00781256ac4b8f516660c2e5ab1bce654b797401019a",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.5.1",
+      "sha256_post_content": "4da2396362647cb58a1f1a3ddc1c5e9be81517e99bf5f037ef0de2154574a7e2",
+      "etiquetas": [
+        "creacion-de-la-realidad",
+        "realidad-e-ilusion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.6",
+      "sha256_post_content": "aef271d4b45c16ca16e192eaf9cea80e6658d5255996348fbfd6040f72fa51f0",
+      "etiquetas": [
+        "guias-de-estudio",
+        "practica-cotidiana"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.6.1",
+      "sha256_post_content": "d4f974a4a135f1fd8ed7d41140424e081b1c55348221cb1582787cc84e280357",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "conflictos-juridicos",
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.8",
+      "sha256_post_content": "dbb1f147fd9c01f0cf6a27f31ec27f3de95f6c1feca5fdd7606736a1d8e45e63",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.2",
+      "sha256_post_content": "df6846d4cf7b2e62cf5e7827bd637d04ed4b27619e5730f4675dccf7d5dac84a",
+      "etiquetas": [
+        "mente-y-corazon",
+        "jesus"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.2",
+      "sha256_post_content": "340ae8e3c95be16c0caecaf739910d01b64c3c923dc08f58e2e7e7bda86ff08f",
+      "etiquetas": [
+        "identidad-espiritual",
+        "libre-albedrio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.1.1.1",
+      "sha256_post_content": "30d5fcdc2006410237679417552694d84506093a955e63b2a8798c78cad4f73a",
+      "etiquetas": [
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.2",
+      "sha256_post_content": "8fe8fdb55873883e17d1c564e63ad342aa3df274604e2cd7a8b9c224302d7e08",
+      "etiquetas": [
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.9",
+      "sha256_post_content": "7111eca6b1ee34dd3e4a1a0ac1910a0a6d3775273965c184e9d3c83a4c3785b2",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.7.1",
+      "sha256_post_content": "c74aaaf60a1895af5d486accd43f9a12f08297c6c5a1b8e438a9cc9f036bb171",
+      "etiquetas": [
+        "recepcion-critica",
+        "conflictos-juridicos",
+        "historia-de-los-movimientos-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.5.2",
+      "sha256_post_content": "8c8dfd5e02c75f91bd402f3d622e34b23dfdf3b51086465e03c671097416d34c",
+      "etiquetas": [
+        "multidimensionalidad",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.2.2.1",
+      "sha256_post_content": "a8d34a77f63632863a2f4800e34d28b7ba647b7bc8b621b01390466c934d9414",
+      "etiquetas": [
+        "reencarnacion",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.3",
+      "sha256_post_content": "d53530b0cb405d16fc67a747d2cdbf8a85dcfc97f85814afae30c2d9797361fd",
+      "etiquetas": [
+        "biografia",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.2.2.1",
+      "sha256_post_content": "f0630491627d0e848c995d8a3e100fa009d6fbfca29268914aeebed71f2f4925",
+      "etiquetas": [
+        "mente-y-corazon"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.1.2.1",
+      "sha256_post_content": "4c3caf7b0082cd01e934638581a8bf06bc953dc743d8c9edd971eb285daea2e3",
+      "etiquetas": [
+        "biografia",
+        "dialogo-con-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.7.a",
+      "sha256_post_content": "4548b687b0d9ff6bbe6fa7cd37e18e3502f4c43687b909fdd295a99e7fe41eae",
+      "etiquetas": [
+        "perdon",
+        "practica-cotidiana"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.10",
+      "sha256_post_content": "c04890c29f816bda1789d05ae68fb54fa96fac75896f7207c5b67efc1b28f5d6",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.7.b",
+      "sha256_post_content": "0a0278e23f58333a21984e9f3126fb0da49c331861cdcafb7853c631d527aace",
+      "etiquetas": [
+        "perdon",
+        "practica-cotidiana"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.7.1.8.1",
+      "sha256_post_content": "86cb9f4603992d88c53368f8edee457967f9afa00c8005594ad5473d564f9c23",
+      "etiquetas": [
+        "conflictos-juridicos"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.7.1",
+      "sha256_post_content": "12cbc9940dea36b9eb740f3712ae7bb7785d92487322393ffb2002f2d0428859",
+      "etiquetas": [
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.4",
+      "sha256_post_content": "f91106df11fa158bfbbe4bf65c7dc4a794ff06132d28cfcfbda836108e1e2579",
+      "etiquetas": [
+        "biografia",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.2.2.1.2.1",
+      "sha256_post_content": "445ad90d4a01713834489a837f7ebfc818b04220a233094fe0bdbed8699c0f13",
+      "etiquetas": [
+        "mente-y-corazon",
+        "unidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.1.4.1",
+      "sha256_post_content": "ad75c91e0f08ac70a4dc329352f0f18e421c0fc31d2e07dfc3dd25161ea679f4",
+      "etiquetas": [
+        "biografia",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.3",
+      "sha256_post_content": "77e031673b980ff83613a71f8b7df995ba8d59450dd9edb407d09536530c7e55",
+      "etiquetas": [
+        "guias-espirituales",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.7.2",
+      "sha256_post_content": "fe8a71857a2fa63273c129738129ebc7c32827fd384b64741b341971c6030107",
+      "etiquetas": [
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.11",
+      "sha256_post_content": "d81a6c53945d8ca3a37e3be8c0fdbb69bb5f4896e1238fd52d19e29fae8efcc4",
+      "etiquetas": [
+        "cosmologia",
+        "naturaleza-de-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:09:00:0.1",
+      "sha256_post_content": "bdccd94f016009f74f7e0995c4821cb8c05004049fcc26b0d75a259dba90f854",
+      "etiquetas": [
+        "revelacion",
+        "jesus",
+        "cristianismo"
+      ]
+    },
+    {
+      "clave_leccion": "cde:11:00:0.1",
+      "sha256_post_content": "61ec4e8b6119787cbe880417f0e33d489eb0991de065924969810a3ccb594ce9",
+      "etiquetas": [
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.5",
+      "sha256_post_content": "d2cd4667ce99f267c7a4497dff975cd6056c93eccfb09d0af4141d2198f9cd5e",
+      "etiquetas": [
+        "guias-de-estudio",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.8",
+      "sha256_post_content": "2027ce31fccfbc774347eaef09cd6acde6dd8f5282e3efe4d193d34eada5f71d",
+      "etiquetas": [
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.1.5.1",
+      "sha256_post_content": "192f5e9f9d9161bd864c6c827a466f1325fff16956491a8c1a964255052d18df",
+      "etiquetas": [
+        "discernimiento",
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.2.2.1.4.1",
+      "sha256_post_content": "1074fbd862421e5e8401af53e55c941f0937ae1bfbc4c38c14f13a27319fec30",
+      "etiquetas": [
+        "mente-y-corazon",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.4",
+      "sha256_post_content": "d189afe97fea5b907072d4f5b1f7cbf63262d4c234ec545c868298378bf8997b",
+      "etiquetas": [
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.4.7.1.8.2",
+      "sha256_post_content": "1b398dc0f4111d1043c99a07c2ebde87cd36249abd7137cd9b530c752c46abf2",
+      "etiquetas": [
+        "historia-de-los-movimientos-espirituales",
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.7.3",
+      "sha256_post_content": "7af4cc1293413746f5072b0f0ceb31e90565cbbabae1bce7d85d7f4554773a9b",
+      "etiquetas": [
+        "multidimensionalidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:10:00:0.1",
+      "sha256_post_content": "db9d274da810943be4d81078d5684b1ccfb1a93176235176ce8c3a941ea9045d",
+      "etiquetas": [
+        "revelacion",
+        "evolucion-de-la-humanidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.6",
+      "sha256_post_content": "21e5d17ddb5010b6c3b2828e4ae3cd4fa86a3467a22ae21f2ae84eb282b9877a",
+      "etiquetas": [
+        "evolucion-de-la-humanidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.12",
+      "sha256_post_content": "a775bbe9379df9f8b9239f94510d8caca00f53a535a78c4126f8de816a19362c",
+      "etiquetas": [
+        "cosmologia",
+        "tiempo-y-eternidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.5",
+      "sha256_post_content": "11645e3206af1637034ee39c43bdfa6ee9a35a24639bc5abd0611c49406ead05",
+      "etiquetas": [
+        "guias-de-estudio",
+        "identidad-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.2",
+      "sha256_post_content": "c87fc4a788572d8918c8e866a0c71c747bb20cb0f530989ca16cc39702123d15",
+      "etiquetas": [
+        "dialogo-con-dios",
+        "naturaleza-de-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:01:1.1",
+      "sha256_post_content": "9b11532238a607e018a0378a6f31f20c86d6f91f13cdbe766aa326f45f98a64a",
+      "etiquetas": [
+        "realidad-e-ilusion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.8.2.1",
+      "sha256_post_content": "c4bb8c09a8b9a5a57e96f3dee9cc0da0b4e602dc6101718249eb1af7aa8dce1a",
+      "etiquetas": [
+        "recepcion-critica",
+        "historia-editorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:30:00:0.1",
+      "sha256_post_content": "6ee169c96b81af6870451e44e7bda8408395ee2c5bcb7e12c523ae17af949d28",
+      "etiquetas": [
+        "amor",
+        "aprendizaje-espiritual",
+        "practica-cotidiana"
+      ]
+    },
+    {
+      "clave_leccion": "cde:31:00:0.1",
+      "sha256_post_content": "abaaaf21299262fe1850ad7d0421bd889188079b3533b0105e6ed91652a087de",
+      "etiquetas": [
+        "biografia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.3",
+      "sha256_post_content": "3488c88ef58b872d7f15a6e54f50c5a628a3837f2922831354dcaa17453761b2",
+      "etiquetas": [
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.4.2.1",
+      "sha256_post_content": "f52f1902137032238bc2dff6efe5f1823896e3f854f5984ba713e8f7e6a3a143",
+      "etiquetas": [
+        "biografia",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.13",
+      "sha256_post_content": "c471ec1e8e6998f6c38cf87eb795d217d1ad69375ea325155c5eac628e737db9",
+      "etiquetas": [
+        "cosmologia",
+        "ascension"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.7",
+      "sha256_post_content": "48002ea1de2d88b2c05b5fdf95f47ff8c50a7fa47487b9c7c8934a2188dc9acf",
+      "etiquetas": [
+        "evolucion-de-la-humanidad",
+        "profecia",
+        "libre-albedrio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.3",
+      "sha256_post_content": "6f1e7e4e14e020875592eceaf3c9fc7cf95974ead4475f36c84b609b428b80ff",
+      "etiquetas": [
+        "dialogo-con-dios",
+        "libre-albedrio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.7.4",
+      "sha256_post_content": "575d9a27e08f24bd1b251d54520f3776ef21351520aa8bfa7c1c19fdfe6e2fb2",
+      "etiquetas": [
+        "multidimensionalidad",
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.8.3.1",
+      "sha256_post_content": "c391e10784e2e27d6d1cfd9aaf74e4b4c9da8b45e29831af589d25c8cdf51c84",
+      "etiquetas": [
+        "cristianismo",
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.6",
+      "sha256_post_content": "81b18a34c9dd4580fedf7dffa8917723431680e62486665a4d83d5478bc34e56",
+      "etiquetas": [
+        "aprendizaje-espiritual",
+        "guias-de-estudio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:09:00:0.2",
+      "sha256_post_content": "c6263569e4baeeb6bcc4f1507a61dfe533f5ae6bd2742d2a50f01bbaf341d5ec",
+      "etiquetas": [
+        "biografia",
+        "canalizacion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:01:1.2",
+      "sha256_post_content": "a6b04edd584d2c834cd4e880dd4ee3d40acd05ef9e0899120ef522e4876bbe1c",
+      "etiquetas": [
+        "realidad-e-ilusion",
+        "unidad",
+        "tiempo-y-eternidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:30:00:0.1.1.1",
+      "sha256_post_content": "a98c67f33bac31dab5302ce4d89f5a1dfe6c33fdee81c419c4c04883459f8c97",
+      "etiquetas": [
+        "amor",
+        "practica-cotidiana"
+      ]
+    },
+    {
+      "clave_leccion": "cde:10:00:0.2",
+      "sha256_post_content": "b578dd478e4d2765f91b5e70f94752b9f13939a08463c8758a866c7b41db9a72",
+      "etiquetas": [
+        "revelacion",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:31:00:0.1.4.1",
+      "sha256_post_content": "8bbf07d46066ad047075721cfb1701e932017c8a1242596a1968b8d507aad530",
+      "etiquetas": [
+        "amor",
+        "libre-albedrio"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.4.3.2",
+      "sha256_post_content": "633a1c2436647ba4e0947b49dda8f4c12b28ea148599ff00b5a77e823c8dafe0",
+      "etiquetas": [
+        "canalizacion",
+        "percepcion-extrasensorial"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.3.3.1",
+      "sha256_post_content": "4d328e7a5b1f3ed1dded0d232685e8362a6c1206c04126335b101d96e3dca435",
+      "etiquetas": [
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:02:01:1.3.7.5",
+      "sha256_post_content": "3ac745f6e6064ec76f2338f32550f79149fcc8060b1869c004972cc03b4c3d99",
+      "etiquetas": [
+        "creacion-de-la-realidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:05:00:0.6.2.1",
+      "sha256_post_content": "399f31aa8bdbe7cb4b25d2f90026a49921a056d8bfe156d4d45e5abd67a2fde4",
+      "etiquetas": [
+        "evolucion-de-la-humanidad",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:06:00:0.5",
+      "sha256_post_content": "6cabc63f5a3458bc152a5e484a2761ef892294be70ab130f0353721a365001f5",
+      "etiquetas": [
+        "guias-de-estudio",
+        "dialogo-con-dios"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:01:1.3",
+      "sha256_post_content": "5b924f5e312be0d92ffd0de83b96d0e5a29a63763f04341eee89fd0b0c7d899e",
+      "etiquetas": [
+        "realidad-e-ilusion"
+      ]
+    },
+    {
+      "clave_leccion": "cde:04:00:0.7",
+      "sha256_post_content": "971ddc0145c3282ba376cf3923f0c7cf24edf9ac43978ff8ebf52f28747e96e3",
+      "etiquetas": [
+        "guias-de-estudio",
+        "guias-espirituales"
+      ]
+    },
+    {
+      "clave_leccion": "cde:01:01:1.14",
+      "sha256_post_content": "68176b4fecf087bd5ccf60ae85f4a76293e9113f1c9ac83c1720330b83c70521",
+      "etiquetas": [
+        "naturaleza-de-dios",
+        "cosmologia"
+      ]
+    },
+    {
+      "clave_leccion": "cde:03:00:0.8.3.2",
+      "sha256_post_content": "8c2e1509b7af7db0309cb5e9a06aaa48c6a5245f46ab2b898e8117323021cd09",
+      "etiquetas": [
+        "recepcion-critica"
+      ]
+    },
+    {
+      "clave_leccion": "cde:30:00:0.1.3.1",
+      "sha256_post_content": "78dd393c5a8ed234b776fe75f56380ca168515b3136e9c37c59f098238f3b8a7",
+      "etiquetas": [
+        "practica-cotidiana",
+        "autoconocimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:31:00:0.2",
+      "sha256_post_content": "4992ea446eca8bce665ff29797b91fd745a0ce7a1ee28354ad2a101830ce4d3b",
+      "etiquetas": [
+        "biografia",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:07:00:0.3.3.1.2.1",
+      "sha256_post_content": "607bc7bfc46776dc4cf2421b4ac301e7eb634a7558f35a09f9cd5719188449a0",
+      "etiquetas": [
+        "jesus",
+        "aprendizaje-espiritual"
+      ]
+    },
+    {
+      "clave_leccion": "cde:08:00:0.5",
+      "sha256_post_content": "c4c50869805e6c8676c7348c7b3c8514549e95e4d356b682679eeb31836171bd",
+      "etiquetas": [
+        "guias-de-estudio",
+        "discernimiento"
+      ]
+    },
+    {
+      "clave_leccion": "cde:10:00:0.3",
+      "sha256_post_content": "1e9985c769c1132deb95b98261b6726e0c1974b4ea391a000c32c81f141577f1",
+      "etiquetas": [
+        "unidad",
+        "libre-albedrio",
+        "evolucion-de-la-humanidad"
+      ]
+    },
+    {
+      "clave_leccion": "cde:09:00:0.3",
+      "sha256_post_content": "a9b06d2e636148c81ae9e8cca6c4952f44317f9d4979da539a78018e55c93a4f",
+      "etiquetas": [
+        "canalizacion",
+        "discernimiento"
+      ]
+    }
+  ]
+}

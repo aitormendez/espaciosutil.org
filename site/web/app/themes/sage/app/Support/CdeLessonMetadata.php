@@ -42,7 +42,7 @@ final class CdeLessonMetadata
         return $data;
     }
 
-    private static function seriesName(int $postId): ?string
+    public static function seriesName(int $postId): ?string
     {
         if (!class_exists(Families::class) || !function_exists('get_term')) {
             return null;

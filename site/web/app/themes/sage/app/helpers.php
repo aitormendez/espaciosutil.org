@@ -405,7 +405,7 @@ function current_nav_context(): string
     if (
         is_singular(['cde', 'practica'])
         || is_post_type_archive(['cde', 'practica'])
-        || is_tax(['serie_cde', 'nivel_cde'])
+        || is_tax(['serie_cde', 'nivel_cde', 'etiqueta_cde'])
         || is_page_template('template-curso.blade.php')
     ) {
         $context = 'cde';
@@ -431,6 +431,7 @@ function nav_context_from_path(string $path): string
 
     $cdePrefixes = [
         '/curso-de-desarrollo-espiritual/',
+        '/etiquetas-cde/',
         '/indice-de-lecciones/',
         '/suscripcion/',
         '/el-curso-en-profundidad/',
