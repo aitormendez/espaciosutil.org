@@ -39,11 +39,12 @@
         <h1 class="post-header__title m-0 max-w-6xl wrap-anywhere text-center text-4xl leading-tight font-medium text-balance md:text-[3.5rem]">{!! $title !!}</h1>
       </div>
       @if (!empty($lesson_tags))
-        <nav aria-label="Etiquetas de la lección" class="px-3">
+        <nav aria-label="Etiquetas de la lección" class="mb-3 px-3">
           <ul class="flex flex-wrap items-end justify-center gap-x-1.5 gap-y-1">
             @foreach ($lesson_tags as $tag)
               <li>
-                <a href="{{ $tag['url'] }}" rel="tag" class="bg-negro/80 text-blanco inline-flex min-h-11 items-center rounded-t-sm px-3 py-1.5 font-sans text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">{{ $tag['name'] }}</a>
+                <a href="{{ $tag['url'] }}" rel="tag"
+                  class="bg-negro/50 hover:text-blanco hover:bg-negro inline-flex items-center rounded-lg px-3 pt-[2px] font-sans text-sm font-light uppercase leading-8 tracking-wider text-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">{{ $tag['name'] }}</a>
               </li>
             @endforeach
           </ul>
