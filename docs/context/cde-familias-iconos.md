@@ -1,6 +1,6 @@
 # Símbolos de familias CDE
 
-Este inventario se refiere sólo a los cuatro símbolos históricos. Para las [familias de series actuales](cde-familias-modelo-editorial.md), Aitor elige el icono en la fila del catálogo editable; estos SVG no se asignan por correspondencia automática.
+El [catálogo de iconos y colores](../familias/iconos.md) recoge los once símbolos aprobados el 11/12/2026. A continuación se conserva el inventario de los cuatro símbolos históricos. Para las [familias de series actuales](cde-familias-modelo-editorial.md), Aitor elige el icono en la fila del catálogo editable; estos SVG no se asignan por correspondencia automática.
 
 Autor de los símbolos históricos: **Side Project**. Colección: [Sacred geometry — Noun Project](https://thenounproject.com/browse/collection-icon/sacred-geometry-281897/).
 

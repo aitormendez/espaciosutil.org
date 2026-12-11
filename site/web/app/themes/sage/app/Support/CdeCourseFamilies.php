@@ -61,11 +61,14 @@ final class CdeCourseFamilies
         }
 
         if ($unassigned !== []) {
+            $closesGradient = $ordered !== [];
             $ordered[] = [
                 'key' => 'unassigned',
                 'label' => 'Otras series',
                 'icon' => null, 'icon_id' => 0, 'legacy' => false,
-                'color_token' => '--color-cde', 'background_color' => null, 'text_color' => 'white',
+                'color_token' => '--color-cde',
+                'background_color' => $closesGradient ? '#abc500' : null,
+                'text_color' => $closesGradient ? 'black' : 'white',
                 'series' => $unassigned,
             ];
         }
