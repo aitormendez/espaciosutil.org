@@ -69,8 +69,10 @@ final class API
             if ($action === 'registerConfirm') {
                 return self::response(Registration::confirm($body));
             }
+            // Apple firma el cuerpo. Google comprueba el portador OIDC en el verificador.
+            $header = $r->get_header('authorization') ?? '';
             if ($action === 'appleNotification' || $action === 'googleNotification') {
-                return self::response(Membership::notification($action === 'appleNotification' ? 'apple' : 'google', $body, $r->get_header('authorization')));
+                return self::response(Membership::notification($action === 'appleNotification' ? 'apple' : 'google', $body, $header));
             }
             if ($action === 'supportChallenge') {
                 return self::response(Account::supportChallenge());
@@ -87,7 +89,6 @@ final class API
             if ($action === 'refresh' || $action === 'logout') {
                 return self::response(Sessions::refresh($body['refresh_token'], $action === 'logout'));
             }
-            $header = $r->get_header('authorization');
             if (!preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', $header, $m)) {
                 return self::response(Access::error('session_required', 401));
             }

@@ -13,6 +13,10 @@ function check_billing($condition,$name){if(!$condition)throw new RuntimeExcepti
 function request_billing($path,$body=null,$token=null,$method=null){$r=new WP_REST_Request($method??($body===null?'GET':'POST'),'/cde-mobile/v1'.$path);$r->set_header('content-type','application/json');if($token)$r->set_header('authorization','Bearer '.$token);if($body!==null)$r->set_body(wp_json_encode($body));return rest_do_request($r);}
 try {
  check_billing(request_billing('/membership')->get_status()===401,'membership requires session');
+ foreach (['apple'=>['signedPayload'=>'synthetic'],'google'=>['message'=>['data'=>'e30=']]] as $provider=>$payload) {
+  $notice=request_billing('/membership/notifications/'.$provider,$payload);
+  check_billing($notice->get_status()===503&&$notice->get_data()['code']==='store_unavailable',$provider.' notification without authorization reaches disabled provider');
+ }
  check_billing(request_billing('/auth/register',['name'=>'Prueba sintética','email'=>$email,'consent'=>false])->get_status()===422,'consent required');
  $start=request_billing('/auth/register',['name'=>'Prueba sintética','email'=>$email,'consent'=>true]);check_billing($start->get_status()===200,'registration challenge');
  check_billing(!email_exists($email)&&strlen($code)===6,'no account before email verification (mail captured, not sent)');$reg=$start->get_data()['registration_token'];
