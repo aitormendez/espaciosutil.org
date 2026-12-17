@@ -155,13 +155,21 @@ def verify_notification(provider, cfg, body):
     return {'reference': data['subscriptionNotification']['purchaseToken']}
 
 
+def action_enabled(provider, selected, action):
+    if selected.get('enabled') is True:
+        return True
+    return (provider == 'google' and action in ('notification', 'notification_lookup')
+            and selected.get('notifications_enabled') is True
+            and bool(selected.get('notification_service_account')) and bool(selected.get('notification_audience')))
+
+
 def main():
     signal.alarm(25)
     body = json.loads(sys.stdin.read(32769))
     cfg = json.loads(Path(sys.argv[1]).read_text())
     provider = body['provider']
     selected = cfg[provider]
-    if selected.get('enabled') is not True or selected.get('environment') not in ('sandbox','production'):
+    if not action_enabled(provider, selected, body.get('action')) or selected.get('environment') not in ('sandbox','production'):
         raise ValueError('disabled')
     # The caller derives the expected environment from WordPress, never from the user.
     if selected['environment'] != body['environment']:

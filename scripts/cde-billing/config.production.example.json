@@ -13,6 +13,7 @@
   },
   "google": {
     "enabled": false,
+    "notifications_enabled": false,
     "environment": "production",
     "package_id": "org.espaciosutil.cde",
     "service_account_file": "",

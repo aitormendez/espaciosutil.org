@@ -41,7 +41,17 @@ final class Membership
     }
     public static function enabled(string $provider): bool
     {
+        return self::configured($provider, false);
+    }
+
+    private static function configured(string $provider, bool $notification): bool
+    {
         $cfg = self::config()[$provider] ?? [];
+        $noticesOnly = $provider === 'google' && $notification && ($cfg['notifications_enabled'] ?? false) === true
+            && !empty($cfg['notification_service_account']) && !empty($cfg['notification_audience']);
+        if (($cfg['enabled'] ?? false) !== true && !$noticesOnly) {
+            return false;
+        }
         if (!function_exists('proc_open') || !function_exists('sodium_crypto_secretbox')) {
             return false;
         }
@@ -69,7 +79,7 @@ final class Membership
         } else {
             return false;
         }
-        return self::ready() && ($cfg['enabled'] ?? false) === true && ($cfg['environment'] ?? '') === self::environment()
+        return self::ready() && ($cfg['environment'] ?? '') === self::environment()
             && is_executable(getenv('CDE_BILLING_PYTHON') ?: '') && is_readable(getenv('CDE_BILLING_VERIFIER') ?: '');
     }
     public static function install(): void
@@ -324,7 +334,7 @@ final class Membership
     }
     public static function verify(string $provider, string $reference, string $action = 'verify', array $extra = []): array|\WP_Error
     {
-        if (!self::enabled($provider)) {
+        if (!self::configured($provider, in_array($action, ['notification','notification_lookup'], true))) {
             return self::error('store_unavailable', 'La verificación de compras no está disponible todavía.', 503);
         }
         $command = [getenv('CDE_BILLING_PYTHON'),getenv('CDE_BILLING_VERIFIER'),getenv('CDE_BILLING_CONFIG_FILE')];
@@ -482,10 +492,23 @@ final class Membership
         if (!is_string($notice['reference'] ?? null) || strlen($notice['reference']) > 4096) {
             return self::error('invalid_notification', 'Notificación no válida.', 403);
         }
+        if ($notice['reference'] === '') {
+            return ['status' => 'received'];
+        }
+        if (!self::enabled($provider)) {
+            // Solo avisos. Descartar tráfico de pruebas confirmado por Google. No consumir un evento real sin procesarlo.
+            $lookup = self::verify($provider, $notice['reference'], 'notification_lookup');
+            if (is_wp_error($lookup)) {
+                return $lookup;
+            }
+            return ($lookup['other_environment'] ?? false) === true
+                ? ['status' => 'received']
+                : self::error('store_unavailable', 'La tienda aún no está activa.', 503);
+        }
         global $wpdb;
         $table = Schema::table('subscriptions');
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE reference_hash=%s", self::referenceHash($provider, $notice['reference'])), ARRAY_A);
-        if (!$row && $notice['reference'] !== '') {
+        if (!$row) {
             // Sólo tras autenticar el aviso. La compra directa siempre exige el entorno propio.
             $fresh = self::verify($provider, $notice['reference'], $provider === 'google' ? 'notification_lookup' : 'verify');
             if (is_wp_error($fresh)) {

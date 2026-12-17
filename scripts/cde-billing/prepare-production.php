@@ -35,7 +35,7 @@ if ($configFile) {
 }
 $report['providers_disabled'] = true;
 foreach (['google','apple','stripe'] as $provider) {
-    if (!empty($config[$provider]['enabled'])) $report['providers_disabled'] = false;
+    if (!empty($config[$provider]['enabled']) || !empty($config[$provider]['notifications_enabled'])) $report['providers_disabled'] = false;
 }
 foreach (['api_disabled','usermeta_innodb','sodium','proc_open','providers_disabled'] as $check) {
     if (!$report[$check]) throw new RuntimeException('Precondición incumplida: ' . $check);

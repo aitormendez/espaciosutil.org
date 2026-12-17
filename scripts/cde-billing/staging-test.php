@@ -75,6 +75,21 @@ try {
  try {
   $testCfg=json_decode($originalCfg,true);$testCfg['google']['enabled']=true;$testCfg['google']['package_id']='org.example.synthetic';$testCfg['google']['service_account_file']=$cfg;
   file_put_contents($cfg,json_encode($testCfg));putenv('CDE_BILLING_PYTHON=/usr/bin/false');putenv('CDE_BILLING_VERIFIER='.__FILE__);
+  $pushCfg=$testCfg;
+  $pushCfg['google']['enabled']=false;
+  $pushCfg['google']['notifications_enabled']=true;
+  $pushCfg['google']['notification_audience']='https://example.invalid/google';
+  $pushCfg['google']['notification_service_account']='push@example.invalid';
+  file_put_contents($cfg,json_encode($pushCfg));
+  $closed=Membership::read($fresh);
+  check_billing(!$closed['store_ready']['google']&&$closed['products']===[],'notification mode hides purchase products');
+  foreach(['verify','acknowledge'] as $action){
+   $denied=Membership::verify('google','synthetic',$action);
+   check_billing(is_wp_error($denied)&&$denied->get_error_code()==='store_unavailable','notification mode rejects '.$action);
+  }
+  $unsigned=Membership::notification('google',['message'=>['data'=>'e30=']],'');
+  check_billing(is_wp_error($unsigned)&&$unsigned->get_error_code()==='verification_unavailable','notification mode requires authenticated verifier');
+  file_put_contents($cfg,json_encode($testCfg));
   $newRead=Membership::read($fresh);check_billing($newRead['products'][0]['trial']['eligible']===true,'membership exposes eligibility from WordPress');
   $intentBody=['provider'=>'google','product_id'=>'synthetic.month','base_plan_id'=>'month','offer_id'=>'prueba-7-dias'];
   $legacy=$intentBody;unset($legacy['offer_id']);check_billing(is_wp_error(Membership::intent($fresh,$legacy)),'legacy request cannot silently buy without trial policy');

@@ -4,7 +4,7 @@ import json
 import base64
 import time
 from unittest.mock import patch
-from store_verify import google_snapshot, verify_apple, verify_google, verify_notification
+from store_verify import action_enabled, google_snapshot, verify_apple, verify_google, verify_notification
 PRODUCTS = {'synthetic.month': {'level_id': 11, 'base_plan_id': 'synthetic-month'}}
 BASE = {'testPurchase': {}, 'subscriptionState': 'SUBSCRIPTION_STATE_ACTIVE', 'lineItems': [{'productId': 'synthetic.month', 'expiryTime': '2099-01-01T00:00:00Z', 'offerDetails': {'basePlanId': 'synthetic-month'}, 'autoRenewingPlan': {'autoRenewEnabled': True}, 'latestSuccessfulOrderId': 'synthetic-order'}], 'externalAccountIdentifiers': {'obfuscatedExternalAccountId': 'synthetic-account'}}
 class GoogleSnapshots(unittest.TestCase):
@@ -62,6 +62,26 @@ class UntrustedNotifications(unittest.TestCase):
         # This invokes Apple's real JWS verifier, not a mocked cryptographic check.
         from appstoreserverlibrary.signed_data_verifier import VerificationException
         with self.assertRaises(VerificationException):verify_notification('apple',{'root_certificates':[],'environment':'sandbox','bundle_id':'org.example.synthetic'}, {'notification':{'signedPayload':'unsigned'}})
+class NotificationOnly(unittest.TestCase):
+    def test_only_notification_actions_for_google(self):
+        cfg = {'enabled': False, 'notifications_enabled': True,
+               'notification_audience': 'https://example.invalid/google',
+               'notification_service_account': 'push@example.invalid'}
+        for action in ('notification', 'notification_lookup'):
+            self.assertTrue(action_enabled('google', cfg, action))
+            self.assertFalse(action_enabled('apple', cfg, action))
+            for required in ('notifications_enabled', 'notification_audience', 'notification_service_account'):
+                self.assertFalse(action_enabled('google', {**cfg, required: None}, action))
+        for action in ('verify', 'acknowledge', None, 'purchase'):
+            self.assertFalse(action_enabled('google', cfg, action))
+
+    def test_opt_in_required(self):
+        for flag in (None, False, 'true', 1):
+            self.assertFalse(action_enabled('google', {'enabled': False, 'notifications_enabled': flag,
+                'notification_audience': 'aud', 'notification_service_account': 'test'}, 'notification'))
+        self.assertTrue(action_enabled('google', {'enabled': True}, 'verify'))
+
+
 class GoogleEnvironmentRouting(unittest.TestCase):
     def lookup(self, env, data, status=200, action='notification_lookup'):
         cfg = {'service_account_file': 'unused', 'package_id': 'org.example.synthetic',

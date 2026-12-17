@@ -2,6 +2,12 @@
 
 **17 de diciembre.** El verificador admite `notification_lookup` únicamente para Google. Ante referencias desconocidas, WordPress valida primero el aviso y después consulta a Google. Si la compra confirmada pertenece al otro entorno, se acusa recibo sin guardar derechos. Las compras directas y las confirmaciones siguen rechazando el entorno incorrecto. Actualizar el verificador en ambos servidores antes de compartir el tema. Los fallos del proveedor se mantienen como errores reintentables. Los pasos de configuración externa requieren credenciales separadas y comprobar los destinos vigentes. Véase [el procedimiento actual](production-runbook.md).
 
+## Recepción antes de abrir la contratación
+
+Con `google.enabled=false` y `google.notifications_enabled=true`, solo se permiten las acciones de aviso y consulta de su entorno. Se requieren la cuenta de envío, la audiencia, la validación OIDC y las credenciales privadas de consulta. Los mensajes de prueba autenticados se confirman. Las referencias de otro entorno se confirman tras consultar Play. Una referencia del entorno propio devuelve 503 para reintento mientras las compras estén apagadas. Este modo no crea derechos ni expone productos, no confirma compras y no sustituye la reconciliación de pedidos reales. La entrega de Pub/Sub tiene retención limitada.
+
+Actualizar el verificador privado y WordPress antes de activar este modo. Validar que la app sigue sin poder comprar y que el aviso de prueba oficial llega a ambos destinos. Para suspender la recepción, desactivar el indicador de avisos y revisar el destino en Pub/Sub. No retirar la suscripción de staging.
+
 ## Antecedentes
 
 Preparación del 6 de octubre de 2026; ninguna conexión nueva activada. Catálogo: cde_mensual/mensual/P1M/nivel 11, cde_semestral/semestral/P6M/nivel 12, cde_anual/anual/P1Y/nivel 13; oferta prueba-7-dias. Mantener enabled=false hasta completar despliegue y comprobaciones.
