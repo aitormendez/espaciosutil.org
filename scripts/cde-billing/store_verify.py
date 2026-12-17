@@ -63,6 +63,14 @@ def verify_google(cfg, body):
     if response.status_code != 200:
         raise ValueError('provider')
     data = response.json()
+    # La clasificación se basa en la respuesta autenticada de Google, nunca en el aviso.
+    if body.get('action') == 'notification_lookup':
+        if not isinstance(data, dict) or not data.get('subscriptionState') or not data.get('lineItems'):
+            raise ValueError('provider')
+        if 'testPurchase' in data and not isinstance(data['testPurchase'], dict):
+            raise ValueError('provider')
+        if ('testPurchase' in data) != (cfg['environment'] == 'sandbox'):
+            return {'other_environment': True}
     result = google_snapshot(data, body['reference'], cfg['environment'], cfg['products'])
     if body.get('action') == 'acknowledge' and data.get('acknowledgementState') == 'ACKNOWLEDGEMENT_STATE_PENDING':
         if result['status'] not in ('active', 'grace', 'cancelled') or result['expires_at'] <= int(time.time()):
@@ -161,7 +169,8 @@ def main():
     if body.get('action') == 'notification':
         print(json.dumps(verify_notification(provider, selected, body)))
         return
-    if body.get('action', 'verify') not in ('verify', 'acknowledge'):
+    actions = ('verify', 'acknowledge', 'notification_lookup') if provider == 'google' else ('verify',)
+    if body.get('action', 'verify') not in actions:
         raise ValueError('action')
     result = verify_apple(selected, body) if provider == 'apple' else verify_google(selected, body) if provider == 'google' else None
     if result is None:

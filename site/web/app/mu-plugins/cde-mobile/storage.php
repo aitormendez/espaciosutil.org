@@ -2,6 +2,8 @@
 
 namespace EspacioSutil\Mobile;
 
+require_once __DIR__ . '/installation.php';
+
 final class Schema
 {
     public static function table(string $name): string
@@ -15,9 +17,7 @@ final class Schema
     }
     public static function install(): void
     {
-        if (!defined('WP_CLI') || !WP_CLI || WP_ENV !== 'staging' || gethostname() !== 'espacio-sutil-staging') {
-            throw new \RuntimeException('Migración sólo en staging.');
-        }
+        Installation::assertAllowed();
         global $wpdb;
         $engine = $wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s', $wpdb->usermeta));
         if ($engine !== 'InnoDB') {
@@ -40,7 +40,9 @@ final class Schema
             expires bigint NOT NULL,
             revoked tinyint NOT NULL DEFAULT 0,
             device_label varchar(80) NOT NULL,
-            PRIMARY KEY  (id), UNIQUE KEY access_hash (access_hash), UNIQUE KEY refresh_hash (refresh_hash)
+            PRIMARY KEY  (id),
+            UNIQUE KEY access_hash (access_hash),
+            UNIQUE KEY refresh_hash (refresh_hash)
         ) ENGINE=InnoDB $collate;");
         dbDelta("CREATE TABLE $limits (
             bucket char(64) NOT NULL,

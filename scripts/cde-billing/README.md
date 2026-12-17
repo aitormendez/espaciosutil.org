@@ -1,5 +1,7 @@
 # Membresías móviles: verificador privado y comprobaciones
 
+Para desplegar, seguir el [procedimiento de producción](production-runbook.md) y la [separación de proveedores](production-connections.md). La instalación desde WP-CLI admite staging y, con controles de destino y respaldo, producción.
+
 Actualización 2026-09-19: prueba compartida Google/web implementada y validada con cuentas sintéticas en staging; proveedores deshabilitados. Ninguna prueba de este directorio demuestra una transacción auténtica de Apple, Google o Stripe.
 
 ## Arquitectura
@@ -33,7 +35,7 @@ Antes de activar compras faltan transacciones auténticas de tiendas, notificaci
 
 ## Despliegue y reversión
 
-Instalar dependencias PHP antes del cargador y de las rutas que las utilizan; validar sintaxis, conservar copia previa y comprobar hashes. El verificador y su entorno Python permanecen fuera de `web/`. `Membership::install()` añade una tabla propia sólo desde WP-CLI y sólo en el staging autorizado. No ejecutar esta migración en producción sin preparar y autorizar su despliegue.
+Instalar dependencias PHP antes del cargador y de las rutas que las utilizan; validar sintaxis, conservar copia previa y comprobar hashes. El verificador y su entorno Python permanecen fuera de `web/`. `Membership::install()` añade una tabla propia sólo desde WP-CLI en un destino validado por `Installation`.
 
 Una reversión debe recuperar el conjunto PHP anterior y el verificador correspondiente, desactivar los proveedores y detener únicamente el evento de reconciliación de este módulo. Conservar la tabla y sus referencias para auditoría; no borrar compras o registros financieros como parte del rollback. Los recibos de despliegue, arquitectura, contrato y pruebas están documentados en el repositorio de la app, `docs/api/membresias-v1.md` y `docs/entregas/membresias-preparacion-2026-09-07.md`.
 

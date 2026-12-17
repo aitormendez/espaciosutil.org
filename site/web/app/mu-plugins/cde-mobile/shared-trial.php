@@ -117,6 +117,10 @@ final class SharedTrial
                 if (is_array($intent) && ($intent['expires'] ?? 0) > time()) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación iniciada. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }
+                // Sin tiendas activas no hay una compra nativa concurrente que reservar.
+                if (!Membership::enabled('google') && !Membership::enabled('apple')) {
+                    return true;
+                }
                 if (self::pendingWebOrder($user)) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación web pendiente. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }

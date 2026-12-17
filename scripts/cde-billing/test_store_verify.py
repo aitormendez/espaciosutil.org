@@ -4,7 +4,7 @@ import json
 import base64
 import time
 from unittest.mock import patch
-from store_verify import google_snapshot, verify_apple, verify_notification
+from store_verify import google_snapshot, verify_apple, verify_google, verify_notification
 PRODUCTS = {'synthetic.month': {'level_id': 11, 'base_plan_id': 'synthetic-month'}}
 BASE = {'testPurchase': {}, 'subscriptionState': 'SUBSCRIPTION_STATE_ACTIVE', 'lineItems': [{'productId': 'synthetic.month', 'expiryTime': '2099-01-01T00:00:00Z', 'offerDetails': {'basePlanId': 'synthetic-month'}, 'autoRenewingPlan': {'autoRenewEnabled': True}, 'latestSuccessfulOrderId': 'synthetic-order'}], 'externalAccountIdentifiers': {'obfuscatedExternalAccountId': 'synthetic-account'}}
 class GoogleSnapshots(unittest.TestCase):
@@ -62,6 +62,39 @@ class UntrustedNotifications(unittest.TestCase):
         # This invokes Apple's real JWS verifier, not a mocked cryptographic check.
         from appstoreserverlibrary.signed_data_verifier import VerificationException
         with self.assertRaises(VerificationException):verify_notification('apple',{'root_certificates':[],'environment':'sandbox','bundle_id':'org.example.synthetic'}, {'notification':{'signedPayload':'unsigned'}})
+class GoogleEnvironmentRouting(unittest.TestCase):
+    def lookup(self, env, data, status=200, action='notification_lookup'):
+        cfg = {'service_account_file': 'unused', 'package_id': 'org.example.synthetic',
+               'environment': env, 'products': PRODUCTS}
+        with patch('google.oauth2.service_account.Credentials.from_service_account_file') as credentials, \
+                patch('google.auth.transport.requests.AuthorizedSession') as session:
+            credentials.return_value._token_uri = 'https://oauth2.googleapis.com/token'
+            response = session.return_value.get.return_value
+            response.status_code = status
+            response.json.return_value = data
+            result = verify_google(cfg, {'action': action, 'reference': 'synthetic'})
+            session.return_value.post.assert_not_called()
+            return result
+
+    def test_only_authenticated_lookup_can_ignore_other_environment(self):
+        live = copy.deepcopy(BASE)
+        del live['testPurchase']
+        for env, local, foreign in [('production', live, BASE), ('sandbox', BASE, live)]:
+            self.assertEqual(self.lookup(env, foreign), {'other_environment': True})
+            self.assertEqual(self.lookup(env, local)['status'], 'active')
+            for action in ['verify', 'acknowledge']:
+                with self.assertRaises(ValueError):
+                    self.lookup(env, foreign, action=action)
+
+    def test_provider_errors_are_not_ignored(self):
+        for status in (401, 403, 404, 429, 500):
+            with self.assertRaises(ValueError):
+                self.lookup('production', BASE, status)
+        for data in ({}, None, {'testPurchase': {}}, {**BASE, 'testPurchase': None}):
+            with self.assertRaises(ValueError):
+                self.lookup('sandbox', data)
+
+
 class GoogleNotificationRouting(unittest.TestCase):
     cfg = {'package_id': 'org.example.synthetic', 'notification_audience': 'https://example.invalid/notice', 'notification_service_account': 'synthetic@example.invalid'}
     def notice(self, data, claims=None):

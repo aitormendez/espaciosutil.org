@@ -1,0 +1,12 @@
+{
+    "tables": 5,
+    "engine": "InnoDB",
+    "schema_unchanged": true,
+    "fixture_preserved": true,
+    "session_indices": [
+        "PRIMARY",
+        "access_hash",
+        "refresh_hash"
+    ],
+    "reconcile_events": 1
+}

@@ -1,0 +1,8 @@
+{
+  "before_restore": true,
+  "after_restore": true,
+  "all_table_counts_match": true,
+  "synthetic_revision_restored": 7,
+  "before_sha256": "7fbc1c55a41fa0a58930c185484c7f4fdef9a537508dfe41de78f42f7996f479",
+  "after_sha256": "69d6d86d618e623597bcb91a32173d768e8bf062394a40806fe58c17bf3c76d3"
+}

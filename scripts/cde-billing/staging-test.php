@@ -24,6 +24,10 @@ try {
  $supportId=wp_generate_uuid4();$support=request_billing('/account/support',['operation_id'=>$supportId,'subject'=>'Uso de la app','message'=>'Consulta sintética temporal para comprobar eliminación de datos.','privacy_consent'=>true],$token);check_billing($support->get_status()===200,'synthetic support stored');
  $me=request_billing('/me',null,$token);check_billing(!$me->get_data()['access']['granted'],'registration alone grants no course');
  $membership=request_billing('/membership',null,$token);check_billing($membership->get_status()===200,'membership read');$data=$membership->get_data();check_billing($data['store_ready']===['apple'=>false,'google'=>false]&&$data['products']===[],'stores fail closed without accounts');
+ wp_set_current_user($user);
+ $webLevel=pmpro_getLevel(11);
+ check_billing(EspacioSutil\Mobile\SharedTrial::webCheck(true,$webLevel,true)===true&&!get_user_meta($user,'cde_purchase_intent',true),'disabled stores leave web checkout unreserved');
+ wp_set_current_user(0);
  check_billing(request_billing('/membership/purchase',['provider'=>'google','reference'=>'synthetic-token','user_id'=>1],$token)->get_status()===422,'client cannot set purchase owner');
  check_billing(request_billing('/membership/purchase',['provider'=>'google','reference'=>'synthetic-token'],$token)->get_status()===503,'unconfigured verification never succeeds');
  check_billing(request_billing('/membership/intent',['provider'=>'google','product_id'=>'synthetic.month'],$token)->get_status()===503,'unconfigured checkout never starts');

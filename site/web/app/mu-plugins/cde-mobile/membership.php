@@ -2,6 +2,8 @@
 
 namespace EspacioSutil\Mobile;
 
+require_once __DIR__ . '/installation.php';
+
 require_once __DIR__ . '/shared-trial.php';
 
 /** Derechos de tienda separados de facturación PMPro/Stripe. */
@@ -72,9 +74,7 @@ final class Membership
     }
     public static function install(): void
     {
-        if (!defined('WP_CLI') || !WP_CLI || WP_ENV !== 'staging' || gethostname() !== 'espacio-sutil-staging') {
-            throw new \RuntimeException('Sólo migración staging');
-        }
+        Installation::assertAllowed();
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = Schema::table('subscriptions');
@@ -486,9 +486,13 @@ final class Membership
         $table = Schema::table('subscriptions');
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE reference_hash=%s", self::referenceHash($provider, $notice['reference'])), ARRAY_A);
         if (!$row && $notice['reference'] !== '') {
-            $fresh = self::verify($provider, $notice['reference']);
+            // Sólo tras autenticar el aviso. La compra directa siempre exige el entorno propio.
+            $fresh = self::verify($provider, $notice['reference'], $provider === 'google' ? 'notification_lookup' : 'verify');
             if (is_wp_error($fresh)) {
                 return $fresh;
+            }
+            if ($provider === 'google' && ($fresh['other_environment'] ?? false) === true) {
+                return ['status' => 'received'];
             }
             if (!is_string($fresh['account_token'] ?? null)) {
                 return ['status' => 'received'];
