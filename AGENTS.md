@@ -83,6 +83,7 @@ Existe además un hook `pre-commit` que bloquea el commit si algún `trellis/gro
 
 - `main` es la única rama de entrega. Integra y sube los cambios aprobados antes de desplegar. Los workflows manuales `deploy-staging.yml` y `deploy-production.yml` se lanzan desde `main` y usan sus respectivos entornos de GitHub Actions.
 - Desde el Mac, usa Trellis desde una copia limpia del SHA de `origin/main`, incluidos los archivos que compila Sage. Prueba primero en staging; antes de producción comprueba que `origin/main` sigue apuntando al mismo SHA verificado. Si ha avanzado, vuelve a probarlo en staging. No compiles desde una carpeta que contenga cambios locales pendientes.
+- Mantener el [control de permisos y descargas de CSS y JavaScript](docs/infraestructura/trellis-recursos-publicos.md) en staging y producción. Si falla tras la activación, comprobar qué versión sirve `current` antes de intervenir.
 - En `production` hay que configurar el secreto `TRELLIS_DEPLOY_SSH_KNOWN_HOSTS`.
 
 ## 6. Resumen Funcional Actual

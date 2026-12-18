@@ -1,12 +1,4 @@
-# Placeholder `deploy_build_before` hook for building theme assets on the
-# host machine and then copying the files to the remote server
-#
-# ⚠️ This example assumes your theme is using Sage 11
-#
-# Uncomment the lines below if you are using Sage 11
-# and replace `sage` with your theme folder
-#
-# ---
+---
 - name: Install npm dependencies
   command: npm ci
   delegate_to: localhost
@@ -83,3 +75,13 @@
     verify_host: true
     rsync_opts:
       - --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r
+
+# El rsync del controlador puede conservar 0700/0600 con umask 077.
+- name: Ensure Nginx can read the compiled assets before activation
+  ansible.builtin.script:
+    cmd: "{{ playbook_dir }}/deploy-hooks/asset_permissions.py {{ web_group | quote }}"
+    executable: /usr/bin/python3
+    chdir: "{{ deploy_helper.new_release_path }}/web/app"
+  register: asset_permissions
+  changed_when: "'changed' in asset_permissions.stdout"
+  when: env in ['staging', 'production']

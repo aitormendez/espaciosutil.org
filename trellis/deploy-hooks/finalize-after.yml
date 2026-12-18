@@ -1,0 +1,18 @@
+---
+# Tras el hook estándar de Trellis (incluida la recarga de PHP-FPM).
+- name: Verify the deployed styles and scripts over HTTPS
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ playbook_dir }}/deploy-hooks/verify_assets.py"
+      - "{{ project.site_hosts[0].canonical }}"
+      - "{{ deploy_helper.new_release }}"
+    chdir: "{{ project_local_path }}/web/app"
+  delegate_to: localhost
+  changed_when: false
+  register: asset_check
+  until: asset_check.rc == 0
+  # FastCGI conserva la portada durante 30 s y puede servir una copia STALE.
+  retries: 5
+  delay: 10
+  when: env in ['staging', 'production']
