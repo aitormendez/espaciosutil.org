@@ -264,7 +264,31 @@
             "type": "null"
           }
         ]
+      },
+      "series_groups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SeriesGroup"
+        }
+      },
+      "continue_family": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FamilyContext"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
+    },
+    "dependentRequired": {
+      "series_groups": [
+        "continue_family"
+      ],
+      "continue_family": [
+        "series_groups"
+      ]
     }
   },
   "Completion": {
@@ -333,6 +357,16 @@
       },
       "completion": {
         "$ref": "#/components/schemas/Completion"
+      },
+      "family_context": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FamilyContext"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "description": "Cabecera para la prueba vertical; el esquema completo de introducción, resumen y cuestionario sigue pendiente y no se sustituye por HTML."
@@ -1176,6 +1210,127 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 500
+      }
+    }
+  },
+  "FamilyIcon": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "view_box",
+      "path",
+      "stroke_width"
+    ],
+    "properties": {
+      "view_box": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -4096,
+          "maximum": 4096
+        },
+        "minItems": 4,
+        "maxItems": 4
+      },
+      "path": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 16384,
+        "pattern": "^M[MLCZ0-9., -]+$"
+      },
+      "stroke_width": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 32
+      }
+    }
+  },
+  "SeriesGroup": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "code",
+      "label",
+      "background_color",
+      "text_color",
+      "icon",
+      "series_node_ids"
+    ],
+    "properties": {
+      "key": {
+        "type": "string",
+        "pattern": "^(?:0[1-9]|[1-9][0-9]|[a-z][a-z0-9-]*)$"
+      },
+      "code": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^(?:0[1-9]|[1-9][0-9])$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1
+      },
+      "background_color": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "text_color": {
+        "type": "string",
+        "enum": [
+          "black",
+          "white"
+        ]
+      },
+      "icon": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FamilyIcon"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "series_node_ids": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^term:[1-9][0-9]*$"
+        }
+      }
+    }
+  },
+  "FamilyContext": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "series_node_id",
+      "group_key"
+    ],
+    "properties": {
+      "series_node_id": {
+        "type": "string",
+        "pattern": "^term:[1-9][0-9]*$"
+      },
+      "group_key": {
+        "type": "string",
+        "pattern": "^(?:0[1-9]|[1-9][0-9]|[a-z][a-z0-9-]*)$"
       }
     }
   }

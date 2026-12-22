@@ -120,9 +120,11 @@ final class API
             if ($lesson && ($permission = Access::lesson($lesson, $user)) !== true) {
                 return self::response($permission);
             }
+            $families = in_array($action, ['course', 'lesson'], true)
+                && ($r->get_query_params()['include'] ?? null) === 'families';
             return self::response(match ($action) {
                 'study' => Study::read($lesson), 'quiz' => Quiz::read($user, $lesson), 'quizWrite' => Quiz::write($user, $lesson, $body),
-                'course' => self::course($user), 'lesson' => self::lesson($user, $lesson),
+                'course' => self::course($user, $families), 'lesson' => self::lesson($user, $lesson, $families),
                 'media' => ['lesson_id' => $lesson,'items' => Media::entries($lesson)],
                 'progress' => self::progress($user),
                 'saveProgress' => self::saveProgress($user, $lesson, $body),
@@ -231,7 +233,7 @@ final class API
         }
         return ['states' => $states,'continue' => $continue];
     }
-    public static function course(int $user): array
+    public static function course(int $user, bool $families = false): array
     {
         $posts = get_posts(['post_type' => 'cde','post_status' => 'publish','posts_per_page' => -1,'orderby' => ['menu_order' => 'ASC','ID' => 'ASC'],'suppress_filters' => false]);
         $terms = get_terms(['taxonomy' => 'serie_cde','hide_empty' => false,'orderby' => 'term_order']);
@@ -295,9 +297,15 @@ final class API
         $items = array_values($nodes);
         usort($items, fn($a, $b) => $a['order'] <=> $b['order'] ?: strcmp($a['id'], $b['id']));
         $continue = $activity['continue'];
-        return ['revision' => hash('sha256', wp_json_encode([$items,$continue])),'nodes' => $items,'continue_lesson_id' => $continue];
+        $extra = $families ? MobileFamilies::course($items, $continue) : null;
+        $version = $extra === null ? [$items, $continue] : [$items, $continue, $extra];
+        return [
+            'revision' => hash('sha256', wp_json_encode($version)),
+            'nodes' => $items,
+            'continue_lesson_id' => $continue,
+        ] + ($extra ?? []);
     }
-    private static function lesson(int $user, int $id): array
+    private static function lesson(int $user, int $id, bool $families = false): array
     {
         $nodes = array_column(self::course($user)['nodes'], null, 'id');
         $parents = [];
@@ -306,7 +314,11 @@ final class API
             $parents[] = $parent;
             $parent = $nodes[$parent]['parent_id'];
         }
-        return ['id' => $id,'title' => wp_strip_all_tags(get_the_title($id)),'node_id' => 'lesson:' . $id,'breadcrumb_node_ids' => array_reverse($parents),'content_revision' => hash('sha256', get_post($id)->post_modified_gmt),'completion' => Progress::completion($user, $id)];
+        $detail = ['id' => $id,'title' => wp_strip_all_tags(get_the_title($id)),'node_id' => 'lesson:' . $id,'breadcrumb_node_ids' => array_reverse($parents),'content_revision' => hash('sha256', get_post($id)->post_modified_gmt),'completion' => Progress::completion($user, $id)];
+        if ($families) {
+            $detail['family_context'] = MobileFamilies::context($nodes, $id);
+        }
+        return $detail;
     }
     private static function progress(int $user): array
     {
