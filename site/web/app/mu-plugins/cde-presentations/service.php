@@ -57,13 +57,19 @@ final class Service
     public static function active(int $id): string
     {
         try {
-            return get_post_meta($id, 'lesson_presentation_enabled', true) === '1'
-                ? self::revision($id) : '';
+            return self::publishedRevision($id);
         } catch (\Throwable $error) {
             error_log('CDE presentation unavailable for lesson '.$id.': '.$error->getMessage());
 
             return '';
         }
+    }
+
+    // El adaptador móvil distingue almacén averiado de ausencia editorial.
+    public static function publishedRevision(int $id): string
+    {
+        return get_post_meta($id, 'lesson_presentation_enabled', true) === '1'
+            ? self::revision($id) : '';
     }
 
     public static function references(int $id): array
@@ -160,14 +166,17 @@ final class Service
         return ['manifestUrl' => self::url($id, 'manifest'), 'title' => get_the_title($id)];
     }
 
-    public static function model(int $id, array $data, bool $preview): array
+    public static function model(int $id, array $data, bool $preview, ?callable $imageUrl = null): array
     {
+        $imageUrl ??= static fn (int $page, int $width) => self::url($id, 'image', [
+            'revision' => $data['revision'], 'page' => $page, 'width' => $width, 'preview' => $preview ? 1 : 0,
+        ]);
         return ['schema_version' => 1, 'lesson_id' => $id, 'available' => true, 'presentation' => [
             'revision' => $data['revision'], 'page_count' => $data['page_count'],
-            'slides' => array_map(static function ($slide) use ($id, $data, $preview) {
+            'slides' => array_map(static function ($slide) use ($id, $data, $imageUrl) {
                 return ['page' => $slide['page'], 'alt' => sprintf('Diapositiva %d de %d de %s', $slide['page'], $data['page_count'], get_the_title($id)),
                     'sources' => array_map(static fn ($v) => ['width' => $v['width'], 'height' => $v['height'], 'mime_type' => $v['mime_type'], 'bytes' => $v['bytes'],
-                        'url' => self::url($id, 'image', ['revision' => $data['revision'], 'page' => $slide['page'], 'width' => $v['width'], 'preview' => $preview ? 1 : 0])], $slide['variants'])];
+                        'url' => $imageUrl($slide['page'], $v['width'])], $slide['variants'])];
             }, $data['slides']),
         ]];
     }

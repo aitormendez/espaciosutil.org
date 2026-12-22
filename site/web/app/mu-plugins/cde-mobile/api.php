@@ -19,6 +19,8 @@ final class API
             ['/account/privacy','GET','accountPrivacy',null],['/account/support','POST','accountSupport','SupportWrite'],
             ['/auth/login','POST','login','LoginRequest'],['/auth/refresh','POST','refresh','RefreshRequest'],['/auth/logout','POST','logout','RefreshRequest'],
             ['/lessons/(?P<lessonId>\d+)/study','GET','study',null],['/lessons/(?P<lessonId>\d+)/quiz','GET','quiz',null],['/lessons/(?P<lessonId>\d+)/quiz/attempt','PUT','quizWrite','QuizWrite'],
+            ['/lessons/(?P<lessonId>[1-9]\d*)/presentation','GET','presentation',null],
+            ['/lessons/(?P<lessonId>[1-9]\d*)/presentation/(?P<revision>[a-f0-9]{64})/(?P<page>[1-9]\d{0,2})/(?P<width>[1-9]\d{0,3})','GET','presentationImage',null],
             ['/me','GET','me',null],['/course','GET','course',null],['/lessons/(?P<lessonId>\d+)','GET','lesson',null],
             ['/lessons/(?P<lessonId>\d+)/media','GET','media',null],['/progress','GET','progress',null],
             ['/progress/(?P<lessonId>\d+)','PUT','saveProgress','ProgressWrite'],['/lessons/(?P<lessonId>\d+)/completion','PUT','saveCompletion','CompletionWrite'],
@@ -116,13 +118,20 @@ final class API
             if (($permission = Access::member($user)) !== true) {
                 return self::response($permission);
             }
-            $lesson = absint($r->get_param('lessonId'));
+            // Para imágenes y manifiestos, la solicitud y el permiso deben referirse a la misma ruta.
+            $presentation = in_array($action, ['presentation', 'presentationImage'], true);
+            $lesson = $presentation ? (int) $r->get_url_params()['lessonId'] : absint($r->get_param('lessonId'));
             if ($lesson && ($permission = Access::lesson($lesson, $user)) !== true) {
                 return self::response($permission);
+            }
+            if ($action === 'presentationImage') {
+                $image = Presentations::image($lesson, $r);
+                return is_wp_error($image) ? self::response($image) : $image;
             }
             $families = in_array($action, ['course', 'lesson'], true)
                 && ($r->get_query_params()['include'] ?? null) === 'families';
             return self::response(match ($action) {
+                'presentation' => Presentations::manifest($lesson),
                 'study' => Study::read($lesson), 'quiz' => Quiz::read($user, $lesson), 'quizWrite' => Quiz::write($user, $lesson, $body),
                 'course' => self::course($user, $families), 'lesson' => self::lesson($user, $lesson, $families),
                 'media' => ['lesson_id' => $lesson,'items' => Media::entries($lesson)],
@@ -131,6 +140,9 @@ final class API
                 'saveCompletion' => Progress::write($user, $lesson, $body),
             });
         } catch (\Throwable $e) {
+            if (isset($lesson) && in_array($action, ['presentation', 'presentationImage'], true)) {
+                error_log('CDE móvil: presentación no disponible para la lección ' . $lesson . ' (' . $action . ')');
+            }
             return self::response(Access::error('service_unavailable', 503));
         }
     }
