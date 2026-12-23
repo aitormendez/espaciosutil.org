@@ -8,6 +8,7 @@ final class API
     {
         foreach ([
             ['/membership','GET','membership',null],['/membership/intent','POST','membershipIntent','MembershipIntent'],
+            ['/membership/intent/cancel','POST','membershipIntentCancel','MembershipIntentCancel'],
             ['/membership/purchase','POST','membershipPurchase','MembershipPurchase'],['/membership/manage','POST','membershipManage','MembershipManage'],
             ['/membership/notifications/apple','POST','appleNotification','AppleNotification'],['/membership/notifications/google','POST','googleNotification','GoogleNotification'],
             ['/auth/register','POST','register','RegistrationStart'],['/auth/register/confirm','POST','registerConfirm','RegistrationConfirm'],
@@ -101,6 +102,7 @@ final class API
             }
             if (str_starts_with($action, 'membership')) {
                 return self::response(match ($action) {
+                    'membershipIntentCancel' => SharedTrial::cancel($user, $body),
                     'membership' => Membership::read($user),'membershipIntent' => Membership::intent($user, $body),
                     'membershipPurchase' => Membership::purchase($user, $body),'membershipManage' => StripeMembership::manage($user, $body),
                 });

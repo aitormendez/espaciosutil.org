@@ -1033,6 +1033,18 @@
         "type": "string",
         "minLength": 0,
         "maxLength": 63
+      },
+      "protocol": {
+        "type": "integer",
+        "enum": [
+          2
+        ]
+      },
+      "previous_reference": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096,
+        "writeOnly": true
       }
     }
   },
@@ -1578,5 +1590,26 @@
         }
       }
     }
+  },
+  "MembershipIntentCancel": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "intent_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "reason": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "user_cancelled"
+        ]
+      }
+    },
+    "required": [
+      "intent_id",
+      "reason"
+    ]
   }
 }

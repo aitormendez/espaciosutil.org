@@ -1,11 +1,15 @@
 <?php
 use EspacioSutil\Mobile\Membership;
+use EspacioSutil\Mobile\SharedTrial;
 use EspacioSutil\Mobile\Registration;
 use EspacioSutil\Mobile\Access;
 use EspacioSutil\Mobile\Schema;
 if(WP_ENV!=='staging'||gethostname()!=='espacio-sutil-staging'||!defined('WP_CLI'))throw new RuntimeException('Sólo staging CLI');
+global $wpdb;
+if ((string)$wpdb->get_var("SELECT COUNT(*) FROM ".Schema::table('subscriptions'))!=='0')throw new RuntimeException('Este ensayo exige cero referencias nativas preexistentes.');
+add_filter('pre_http_request',static fn()=>new WP_Error('synthetic_only','Sin conexiones externas'),PHP_INT_MAX);
 $_SERVER['HTTPS']='on';$_SERVER['REMOTE_ADDR']='198.51.100.'.random_int(1,250);
-$GLOBALS['billing_checks']=[];$created=[];$code='';$suffix=strtolower(wp_generate_password(12,false));$email='cde-billing-'.$suffix.'@example.invalid';$password=wp_generate_password(28,true,true);
+$GLOBALS['billing_checks']=[];$created=[];$code='';$suffix=strtolower(wp_generate_password(12,false));$email='cde-billing-'.$suffix.'@example.invalid';$password=wp_generate_password(32,false).'4@';
 $cfg=tempnam(sys_get_temp_dir(),'cde-billing-fixture-');chmod($cfg,0600);
 file_put_contents($cfg,json_encode(['google'=>['enabled'=>false,'environment'=>'sandbox','products'=>['synthetic.month'=>['level_id'=>11,'base_plan_id'=>'month','billing_period'=>'P1M','trial_offer_id'=>'prueba-7-dias']]],'apple'=>['enabled'=>false],'stripe'=>['enabled'=>false]]));putenv('CDE_BILLING_CONFIG_FILE='.$cfg);
 $mail=static function($pre,$attributes)use(&$code,$email){if($attributes['to']===$email&&preg_match('/\b([0-9]{6})\b/',$attributes['message'],$m))$code=$m[1];return true;};add_filter('pre_wp_mail',$mail,PHP_INT_MAX,2);
@@ -61,6 +65,7 @@ try {
  espaciosutil_pmpro_mark_trial_used($other);
  $otherTrial=$trial;$otherTrial['reference']='web-used-trial-'.$suffix;$otherTrial['account_token']=Membership::accountToken($other);
  check_billing(is_wp_error(Membership::persist($other,$otherTrial)),'prior web trial rejects Google trial');
+ check_billing(Membership::read($other)['review_required']&&strpos(wp_json_encode(get_user_meta($other,'cde_billing_review',true)),$otherTrial['reference'])===false,'trial conflict retained for support without receipt');
  check_billing(!$wpdb->get_var($wpdb->prepare('SELECT id FROM '.Schema::table('subscriptions').' WHERE reference_hash=%s',Membership::referenceHash('google',$otherTrial['reference']))),'prior web trial rejection leaves no entitlement');
  $trial['status']='revoked';check_billing(!is_wp_error(Membership::persist($user,$trial)),'trial revocation remains consumed');
  check_billing(EspacioSutil\Mobile\SharedTrial::used($user),'revocation does not restore trial eligibility');
@@ -91,16 +96,37 @@ try {
   check_billing(is_wp_error($unsigned)&&$unsigned->get_error_code()==='verification_unavailable','notification mode requires authenticated verifier');
   file_put_contents($cfg,json_encode($testCfg));
   $newRead=Membership::read($fresh);check_billing($newRead['products'][0]['trial']['eligible']===true,'membership exposes eligibility from WordPress');
-  $intentBody=['provider'=>'google','product_id'=>'synthetic.month','base_plan_id'=>'month','offer_id'=>'prueba-7-dias'];
+  $intentBody=['protocol'=>2,'provider'=>'google','product_id'=>'synthetic.month','base_plan_id'=>'month','offer_id'=>'prueba-7-dias'];
+  check_billing(!$newRead['sales_open']['google']&&!$newRead['purchase_available']&&$newRead['store_ready']['google'],'closed sales keep restoration available');
+  check_billing(is_wp_error(Membership::intent($fresh,$intentBody)),'sales closed by default');
+  $testCfg['google']['sales_enabled']=true;
+  file_put_contents($cfg,json_encode($testCfg));
+  $closedApple=Membership::intent($fresh,['provider'=>'apple']+$intentBody);
+  check_billing(is_wp_error($closedApple)&&$closedApple->get_error_code()==='trial_unavailable','apple not offered before shared eligibility');
+  $legacy=$intentBody;unset($legacy['protocol']);
+  check_billing(Membership::intent($fresh,$legacy)->get_error_code()==='update_required','pre-protocol version cannot start');
   $legacy=$intentBody;unset($legacy['offer_id']);check_billing(is_wp_error(Membership::intent($fresh,$legacy)),'legacy request cannot silently buy without trial policy');
+  $userData=get_userdata($fresh);
+  $trialLogin=request_billing('/auth/login',['login'=>$userData->user_email,'password'=>$password,'device_label'=>'Synthetic QA']);
+  $trialToken=$trialLogin->get_data()['access_token'];
+  $apiIntent=request_billing('/membership/intent',$intentBody,$trialToken);
+  check_billing($apiIntent->get_status()===200&&!empty($apiIntent->get_data()['intent_id']),'REST intent protocol accepted');
+  $apiCancel=request_billing('/membership/intent/cancel',['intent_id'=>$apiIntent->get_data()['intent_id'],'reason'=>'not_started'],$trialToken);
+  check_billing($apiCancel->get_status()===200&&$apiCancel->get_data()===['released'=>true],'REST cancellation by owner');
   $intent=Membership::intent($fresh,$intentBody);check_billing(!is_wp_error($intent)&&$intent['trial_days']===7,'new account gets authorized trial intent');
+  check_billing(is_wp_error(Membership::intent($fresh,$intentBody))&&!Membership::read($fresh)['purchase_available'],'identical concurrent intent refused');
+  $cancel=['reason'=>'user_cancelled','intent_id'=>$intent['intent_id']];
+  check_billing(request_billing('/membership/intent/cancel',$cancel,$token)->get_status()===409,'other account cannot release intent');
+  check_billing(request_billing('/membership/intent/cancel',$cancel)->get_status()===401,'anonymous cancel rejected');
   check_billing(!EspacioSutil\Mobile\SharedTrial::used($fresh),'opening or abandoning intent does not consume');
   wp_set_current_user($fresh);$GLOBALS['pmpro_level']=pmpro_getLevel(11);check_billing(apply_filters('pmpro_checkout_checks',true)===false,'native intent blocks actual one-argument PMPro hook');wp_set_current_user(0);
-  delete_user_meta($fresh,'cde_purchase_intent');
+  check_billing(SharedTrial::cancel($fresh,$cancel)['released']&&Membership::read($fresh)['purchase_available'],'explicit cancellation releases only own reservation');
   wp_set_current_user($fresh);$_REQUEST['tos']=1;$_REQUEST['legal_immediate_access']=1;check_billing(apply_filters('pmpro_checkout_order_creation_checks',true,pmpro_getLevel(11))===true,'web reserves after account creation with synthetic consent');unset($_REQUEST['tos'],$_REQUEST['legal_immediate_access']);wp_set_current_user(0);
   check_billing(is_wp_error(Membership::intent($fresh,$intentBody)),'web reservation blocks native intent');
-  delete_user_meta($fresh,'cde_purchase_intent');
+  check_billing(is_wp_error(SharedTrial::cancel($fresh,$cancel)),'stale cancellation cannot unlock web');
   espaciosutil_pmpro_mark_trial_used($fresh);
+  SharedTrial::webCompleted($fresh,(object)['status'=>'success','user_id'=>$fresh,'membership_id'=>11,'gateway_environment'=>'sandbox','timestamp'=>time()]);
+  check_billing(SharedTrial::reservation($fresh)===null,'web checkout clears own reservation');
   check_billing(is_wp_error(Membership::intent($fresh,$intentBody)),'stale trial selection rejected after web consumption');
   $intentBody['offer_id']='';$normal=Membership::intent($fresh,$intentBody);check_billing(!is_wp_error($normal)&&$normal['trial_days']===0,'used trial authorizes base plan only');
   delete_user_meta($fresh,'cde_purchase_intent');delete_user_meta($fresh,'espaciosutil_pmpro_trial_used');
@@ -111,6 +137,36 @@ try {
   check_billing($caught,'metadata storage failure detected');
   check_billing(!get_user_meta($fresh,'cde_trial_reference',true)&&!EspacioSutil\Mobile\SharedTrial::used($fresh),'metadata rollback removes claim and consumption');
   check_billing(!$wpdb->get_var($wpdb->prepare('SELECT id FROM '.Schema::table('subscriptions').' WHERE reference_hash=%s',Membership::referenceHash('google',$failed['reference']))),'metadata failure rolls back entitlement');
+  // The verifier runs in a separate process that reads only a generated fixture.
+  $mock=tempnam(sys_get_temp_dir(),'cde-mock-');
+  $proof=$snapshot;unset($proof['linked_reference']);$proof['reference']='renew-'.$suffix;
+  $proof['account_token']=Membership::accountToken($fresh);$proof['expires_at']=time()+7200;$proof['checked_at']=time();
+  $testCfg['google']['sales_enabled']=false;
+  $testCfg['fixture']=$proof;
+  file_put_contents($cfg,json_encode($testCfg));
+  file_put_contents($mock,'<?php $r=json_decode(stream_get_contents(STDIN),true);$p=json_decode(file_get_contents($argv[1]),true)["fixture"];if($r["environment"]!=="sandbox"||$r["reference"]!==$p["reference"])exit(3);echo json_encode($p);');
+  putenv('CDE_BILLING_PYTHON='.PHP_BINARY);putenv('CDE_BILLING_VERIFIER='.$mock);
+  try {
+   $pending=$proof;$pending['status']='pending';$pending['expires_at']=0;
+   $wait=Membership::persist($fresh,$pending);
+   check_billing(!$wait['finishable']&&Access::member($fresh)!==true,'pending cannot finish or grant access');
+   $wpdb->update(Schema::table('subscriptions'),['last_attempt'=>time()-620],['user_id'=>$fresh]);
+   do_action('cde_mobile_reconcile_memberships');
+   $after=Membership::rows($fresh);
+   check_billing(count($after)===1&&(int)$after[0]['expires_at']===$proof['expires_at']&&Access::member($fresh)===true,'missing notification recovered by scheduled callback while sales closed');
+   $restored=Membership::purchase($fresh,['provider'=>'google','reference'=>$proof['reference']]);
+   check_billing($restored===['verified'=>true,'finishable'=>true]&&count(Membership::rows($fresh))===1,'repeat restore while sales closed');
+   $testCfg['google']['sales_enabled']=true;
+   $testCfg['google']['products']['synthetic.year']=['level_id'=>13,'billing_period'=>'P1Y','trial_offer_id'=>'prueba-7-dias','base_plan_id'=>'year'];
+   file_put_contents($cfg,json_encode($testCfg));
+   $change=['protocol'=>2,'provider'=>'google','product_id'=>'synthetic.year','base_plan_id'=>'year','subscription_id'=>$after[0]['id'],'offer_id'=>''];
+   check_billing(is_wp_error(Membership::intent($fresh,$change)),'replacement demands proof of former plan');
+   $change['previous_reference']='other-account';
+   check_billing(is_wp_error(Membership::intent($fresh,$change)),'foreign change token refused');
+   $change['previous_reference']=$proof['reference'];
+   $replacement=Membership::intent($fresh,$change);
+   check_billing(!is_wp_error($replacement)&&$replacement['trial_days']===0&&is_wp_error(Membership::intent($fresh,$change)),'one change only without a new trial');
+  } finally {unlink($mock);}
  } finally {
   file_put_contents($cfg,$originalCfg);putenv($originalPython===false?'CDE_BILLING_PYTHON':'CDE_BILLING_PYTHON='.$originalPython);putenv($originalVerifier===false?'CDE_BILLING_VERIFIER':'CDE_BILLING_VERIFIER='.$originalVerifier);wp_set_current_user(0);
  }
@@ -126,7 +182,7 @@ try {
 } finally {
  require_once ABSPATH.'wp-admin/includes/user.php';
  foreach($created as $id)if($id&&get_userdata($id)){$_REQUEST['pmpro_delete_member_history']='1';wp_delete_user($id);}unset($_REQUEST['pmpro_delete_member_history']);
- global $wpdb;$table=Schema::table('subscriptions');$wpdb->query($wpdb->prepare("DELETE FROM $table WHERE product_id='synthetic.month' AND (reference_hash IN (%s,%s,%s,%s,%s,%s,%s))",Membership::referenceHash('google','synthetic-'.$suffix),Membership::referenceHash('google','replacement-'.$suffix),Membership::referenceHash('google','missing-old-'.$suffix),Membership::referenceHash('google','trial-'.$suffix),Membership::referenceHash('google','second-trial-'.$suffix),Membership::referenceHash('google','web-used-trial-'.$suffix),Membership::referenceHash('google','failed-trial-'.$suffix)));
+ global $wpdb;$table=Schema::table('subscriptions');$wpdb->query($wpdb->prepare("DELETE FROM $table WHERE product_id='synthetic.month' AND (reference_hash IN (%s,%s,%s,%s,%s,%s,%s,%s))",Membership::referenceHash('google','renew-'.$suffix),Membership::referenceHash('google','synthetic-'.$suffix),Membership::referenceHash('google','replacement-'.$suffix),Membership::referenceHash('google','missing-old-'.$suffix),Membership::referenceHash('google','trial-'.$suffix),Membership::referenceHash('google','second-trial-'.$suffix),Membership::referenceHash('google','web-used-trial-'.$suffix),Membership::referenceHash('google','failed-trial-'.$suffix)));
  foreach($created as $id){foreach(['sessions','revisions','receipts'] as $t)$wpdb->delete(Schema::table($t),['user_id'=>$id]);$wpdb->delete($wpdb->prefix.'pmpro_memberships_users',['user_id'=>$id]);}
  remove_filter('pre_wp_mail',$mail,PHP_INT_MAX);putenv('CDE_BILLING_CONFIG_FILE');unlink($cfg);
 }
