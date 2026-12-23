@@ -133,7 +133,8 @@ final class API
             return self::response(match ($action) {
                 'presentation' => Presentations::manifest($lesson),
                 'study' => Study::read($lesson), 'quiz' => Quiz::read($user, $lesson), 'quizWrite' => Quiz::write($user, $lesson, $body),
-                'course' => self::course($user, $families), 'lesson' => self::lesson($user, $lesson, $families),
+                'course' => self::course($user, $families, ($r->get_query_params()['tags'] ?? null) === '1'),
+                'lesson' => self::lesson($user, $lesson, $families),
                 'media' => ['lesson_id' => $lesson,'items' => Media::entries($lesson)],
                 'progress' => self::progress($user),
                 'saveProgress' => self::saveProgress($user, $lesson, $body),
@@ -245,7 +246,58 @@ final class API
         }
         return ['states' => $states,'continue' => $continue];
     }
-    public static function course(int $user, bool $families = false): array
+    private static function topicTags(array $items): ?array
+    {
+        $positions = array_flip(array_filter(array_column($items, 'lesson_id')));
+        if (!$positions) {
+            return [];
+        }
+        try {
+            $terms = wp_get_object_terms(array_keys($positions), 'etiqueta_cde', [
+                'fields' => 'all_with_object_id',
+                'orderby' => 'name',
+                'order' => 'ASC',
+                'update_term_meta_cache' => false,
+            ]);
+            if (is_wp_error($terms)) {
+                return null;
+            }
+            $tags = [];
+            $plain = static fn(string $text): string => trim(wp_strip_all_tags(
+                html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'), true
+            ));
+            foreach ($terms as $term) {
+                $lesson = (int) ($term->object_id ?? 0);
+                $id = (int) ($term->term_id ?? 0);
+                if (!isset($positions[$lesson]) || $id < 1 || ($term->taxonomy ?? '') !== 'etiqueta_cde') {
+                    continue;
+                }
+                if (!isset($tags[$id])) {
+                    $name = $plain($term->name);
+                    if ($name === '') {
+                        continue;
+                    }
+                    $tags[$id] = [
+                        'id' => $id,
+                        'name' => $name,
+                        'description' => $plain($term->description),
+                        'lesson_ids' => [],
+                    ];
+                }
+                $tags[$id]['lesson_ids'][$positions[$lesson]] = $lesson;
+            }
+            return array_values(array_map(static function (array $tag): array {
+                ksort($tag['lesson_ids']);
+                $tag['lesson_ids'] = array_values($tag['lesson_ids']);
+                return $tag;
+            }, $tags));
+        } catch (\Throwable $e) {
+            error_log('CDE móvil: no se pudieron leer las etiquetas del curso.');
+            return null;
+        }
+    }
+
+    public static function course(int $user, bool $families = false, bool $tags = false): array
     {
         $posts = get_posts(['post_type' => 'cde','post_status' => 'publish','posts_per_page' => -1,'orderby' => ['menu_order' => 'ASC','ID' => 'ASC'],'suppress_filters' => false]);
         $terms = get_terms(['taxonomy' => 'serie_cde','hide_empty' => false,'orderby' => 'term_order']);
@@ -310,6 +362,9 @@ final class API
         usort($items, fn($a, $b) => $a['order'] <=> $b['order'] ?: strcmp($a['id'], $b['id']));
         $continue = $activity['continue'];
         $extra = $families ? MobileFamilies::course($items, $continue) : null;
+        if ($tags && ($topics = self::topicTags($items)) !== null) {
+            $extra['topic_tags'] = $topics;
+        }
         $version = $extra === null ? [$items, $continue] : [$items, $continue, $extra];
         return [
             'revision' => hash('sha256', wp_json_encode($version)),

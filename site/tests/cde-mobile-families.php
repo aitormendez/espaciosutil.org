@@ -25,11 +25,17 @@ function get_post_meta($id, $key, $single) { return $key === 'active_lesson' && 
 function get_the_title($id) { return "Lección $id"; }
 function wp_strip_all_tags($s) { return strip_tags($s); }
 function get_post_ancestors($post) { return $post->post_parent ? [$post->post_parent] : []; }
-function wp_get_object_terms($id, ...$args) { return $GLOBALS['assign'][$id] ?? []; }
+function wp_get_object_terms($id, ...$args) {
+    if (($args[0] ?? null) === 'etiqueta_cde') {
+        $GLOBALS['tagReads'][] = [$id, $args[1]['fields']];
+        return $GLOBALS['topics'];
+    }
+    return $GLOBALS['assign'][$id] ?? [];
+}
 function wp_get_post_terms($id, $tax) { return array_map(fn($n) => get_term($n, $tax), wp_get_object_terms($id)); }
 function get_ancestors($id, $tax) { return $id === 11 ? [10] : []; }
 function pmpro_hasMembershipLevel($levels, $user) { return $GLOBALS['member']; }
-function pmpro_has_membership_access($id, $user) { return $id !== 999; }
+function pmpro_has_membership_access($id, $user) { return $id !== 999 && !($user === 2 && $id === 102); }
 function get_post_type($id) { return 'attachment'; }
 function get_post_mime_type($id) { return 'image/svg+xml'; }
 function get_theme_file_path($path) { return __DIR__ . '/../web/app/themes/sage/' . $path; }
@@ -41,11 +47,11 @@ class WP_REST_Response {
     public function header($name, $value) { $this->headers[$name] = $value; }
 }
 class Request {
-    public function __construct(private $id, private $include, private $session) {}
+    public function __construct(private $id, private $include, private $session, private $tags) {}
     public function get_header($key) { return $this->session ? 'Bearer ' . str_repeat('x', 43) : ''; }
     public function get_param($key) { return $key === 'lessonId' ? $this->id : null; }
     public function get_json_params() { return []; }
-    public function get_query_params() { return ['include' => $this->include]; }
+    public function get_query_params() { return ['include' => $this->include, 'tags' => $this->tags]; }
 }
 class TestSchema {
     public static function ready() { return true; }
@@ -70,9 +76,9 @@ $mu = __DIR__ . '/../web/app/mu-plugins/';
 require $mu . 'cde-families/families.php';
 foreach (['access', 'media', 'families', 'api'] as $part) { require $mu . "cde-mobile/$part.php"; }
 API::register();
-function readMobile($id=0, $include='families', $session=true) {
+function readMobile($id=0, $include='families', $session=true, $tags=null) {
     $callback = $GLOBALS['routes'][$id ? '/lessons/(?P<lessonId>\d+)' : '/course'];
-    return $callback(new Request($id, $include, $session));
+    return $callback(new Request($id, $include, $session, $tags));
 }
 $count = 0;
 function check($ok, $name) {
@@ -118,6 +124,37 @@ check(readMobile(999)->status === 403 && readMobile(0, 'families', false)->statu
 $member = false;
 check(readMobile()->status === 403 && readMobile(101)->status === 403, 'Membresía');
 $member = true;
+// Las etiquetas del curso solo se consultan después de autenticar y podar el índice.
+check(empty($tagReads) && !isset($course['topic_tags']), 'Compatibilidad sin etiquetas');
+check(readMobile(0, 'families', false, '1')->status === 401, 'Etiquetas sin sesión');
+$member = false;
+check(readMobile(0, 'families', true, '1')->status === 403 && empty($tagReads), 'Etiquetas sin membresía');
+$member = true;
+$topic = fn($lesson, $id, $name) => (object)[
+    'taxonomy'=>'etiqueta_cde', 'object_id'=>(string)$lesson, 'term_id'=>$id,
+    'name'=>$name, 'description'=>'<p>Texto &amp; contexto.</p>',
+];
+$topics = [$topic(102, 41, 'Conciencia'), $topic(101, 41, 'Conciencia'), $topic(101, 41, 'Conciencia'),
+    $topic(999, 43, 'Privada'), $topic(100, 44, 'Contenedor'), $topic(101, 42, 'Realidad'), $topic(104, 45, ' ')];
+$result = readMobile(0, 'families', true, '1');
+$tagged = $result->data;
+check($result->headers['Cache-Control'] === 'private, no-store' && $result->headers['Vary'] === 'Authorization', 'Respuesta privada');
+check($tagReads === [[[101,102,103,104], 'all_with_object_id']], 'Una consulta solo con lecciones autorizadas');
+check($tagged['topic_tags'] === [
+    ['id'=>41,'name'=>'Conciencia','description'=>'Texto & contexto.','lesson_ids'=>[101,102]],
+    ['id'=>42,'name'=>'Realidad','description'=>'Texto & contexto.','lesson_ids'=>[101]],
+], 'Asignaciones directas entre series, texto plano y sin duplicados');
+$other = API::course(2, true, true);
+check($other['topic_tags'][0]['lesson_ids'] === [101], 'El mismo tema respeta el acceso de otra cuenta');
+check($tagged['series_groups'] === $groups && $tagged['nodes'] === $course['nodes'], 'Familias e índice intactos');
+check(readMobile(0, null, true, '1')->data['topic_tags'] === $tagged['topic_tags'], 'Sin extensión de familias');
+check(readMobile(0, 'families', true, ['1'])->data === $course, 'Parámetro inválido');
+$topics[0]->description = 'Otro texto';
+check(readMobile(0, 'families', true, '1')->data['revision'] !== $tagged['revision'], 'Cambio editorial');
+$topics = [];
+check(readMobile(0, 'families', true, '1')->data['topic_tags'] === [], 'Sin etiquetas');
+$topics = new WP_Error('invalid_taxonomy', 'Sin taxonomía', []);
+check(readMobile(0, 'families', true, '1')->data === $course, 'Fallo opcional sin perder familias');
 $assign[101] = [30];
 check(readMobile(101)->data['family_context'] === null && readMobile()->data['continue_family'] === null, 'Dos raíces de la misma familia');
 $assign[101] = [];
@@ -137,5 +174,5 @@ foreach (['espirituales-esenciales','otras-principales','otras-espirituales','in
 $meta = [];
 check(readMobile()->data['series_groups'][0]['background_color'] === null, 'Grupo único neutro');
 echo isset($argv[1]) && $argv[1] === '--json'
-    ? wp_json_encode(['Course'=>$course,'Lesson'=>$lesson,'plain'=>$plain])
-    : "$count comprobaciones de familias móviles correctas.\n";
+    ? wp_json_encode(['Course'=>$course,'tagged'=>$tagged,'Lesson'=>$lesson,'plain'=>$plain])
+    : "$count comprobaciones de familias y etiquetas móviles correctas.\n";
