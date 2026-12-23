@@ -1515,5 +1515,68 @@
         }
       }
     }
+  },
+  "LessonSearchRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "query",
+      "page"
+    ],
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 120
+      },
+      "page": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  },
+  "LessonSearchPage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "total",
+      "page",
+      "items"
+    ],
+    "properties": {
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "page": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 10,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lesson_id",
+            "snippet"
+          ],
+          "properties": {
+            "lesson_id": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "snippet": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    }
   }
 }

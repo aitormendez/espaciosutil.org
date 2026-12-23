@@ -21,6 +21,7 @@ final class API
             ['/lessons/(?P<lessonId>\d+)/study','GET','study',null],['/lessons/(?P<lessonId>\d+)/quiz','GET','quiz',null],['/lessons/(?P<lessonId>\d+)/quiz/attempt','PUT','quizWrite','QuizWrite'],
             ['/lessons/(?P<lessonId>[1-9]\d*)/presentation','GET','presentation',null],
             ['/lessons/(?P<lessonId>[1-9]\d*)/presentation/(?P<revision>[a-f0-9]{64})/(?P<page>[1-9]\d{0,2})/(?P<width>[1-9]\d{0,3})','GET','presentationImage',null],
+            ['/lessons/search','POST','search','LessonSearchRequest'],
             ['/me','GET','me',null],['/course','GET','course',null],['/lessons/(?P<lessonId>\d+)','GET','lesson',null],
             ['/lessons/(?P<lessonId>\d+)/media','GET','media',null],['/progress','GET','progress',null],
             ['/progress/(?P<lessonId>\d+)','PUT','saveProgress','ProgressWrite'],['/lessons/(?P<lessonId>\d+)/completion','PUT','saveCompletion','CompletionWrite'],
@@ -132,6 +133,7 @@ final class API
                 && ($r->get_query_params()['include'] ?? null) === 'families';
             return self::response(match ($action) {
                 'presentation' => Presentations::manifest($lesson),
+                'search' => LessonSearch::read($user, $body),
                 'study' => Study::read($lesson), 'quiz' => Quiz::read($user, $lesson), 'quizWrite' => Quiz::write($user, $lesson, $body),
                 'course' => self::course($user, $families, ($r->get_query_params()['tags'] ?? null) === '1'),
                 'lesson' => self::lesson($user, $lesson, $families),

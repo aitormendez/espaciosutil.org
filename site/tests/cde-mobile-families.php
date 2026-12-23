@@ -21,8 +21,8 @@ function get_term($id, $tax) { return $GLOBALS['terms'][$id] ?? null; }
 function get_term_meta($id, ...$args) { return $GLOBALS['meta'][$id] ?? []; }
 function get_posts($args) { return $GLOBALS['posts']; }
 function get_post($id) { return $GLOBALS['posts'][$id] ?? null; }
-function get_post_meta($id, $key, $single) { return $key === 'active_lesson' && $id !== 100 ? '1' : ''; }
-function get_the_title($id) { return "Lección $id"; }
+function get_post_meta($id, $key, $single) { return $key === 'active_lesson' && $id !== 100 ? '1' : ($GLOBALS['posts'][$id]->$key ?? ''); }
+function get_the_title($id) { return $GLOBALS['posts'][$id]->post_title ?? "Lección $id"; }
 function wp_strip_all_tags($s) { return strip_tags($s); }
 function get_post_ancestors($post) { return $post->post_parent ? [$post->post_parent] : []; }
 function wp_get_object_terms($id, ...$args) {
