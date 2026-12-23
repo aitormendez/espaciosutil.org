@@ -51,3 +51,17 @@ parse_str($options[CURLOPT_POSTFIELDS], $sent);
 check($sent['idsite'] === '2' && $sent['e_v'] === '3' && $sent['send_image'] === '0');
 check(!isset($sent['cip']) && !isset($sent['ua']) && !isset($sent['uid']));
 echo "Transporte local correcto\n";
+
+foreach (SCREENS as $screen) {
+    $old = $base + ['action_name'=>$screen,'url'=>'https://app.espaciosutil.org/'.$screen];
+    $new = ['notice'=>'v4','idsite'=>'5','url'=>'https://v4.app.espaciosutil.org/'.$screen] + $old;
+    check(decode(http_build_query($new), true)['idsite'] === '5');
+    check(decode(http_build_query($new)) === null);
+    check(decode(http_build_query($old), true) === null);
+    foreach (['notice','idsite','url'] as $field) {
+        check(decode(http_build_query([$field=>$old[$field]] + $new), true) === null);
+    }
+    $total = summary($screen, '20261223', 1, true);
+    check($total['idsite'] === '4' && $total['url'] === 'https://totales.v4.app.espaciosutil.org/'.$screen);
+}
+echo "Rutas y avisos separados\n";

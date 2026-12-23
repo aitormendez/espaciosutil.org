@@ -32,9 +32,10 @@ const EVENTS = [
     'error/fallo' => ['curso','leccion','audio','video','presentacion','cuestionario','compra','restauracion'],
 ];
 const PREFIX = 'cde_metrics_v3_';
+const PREFIX_V4 = 'cde_metrics_v4_';
 const CRON = 'cde_metrics_close_day';
 
-function decode(string $body): ?array
+function decode(string $body, bool $v4 = false): ?array
 {
     if ($body === '' || strlen($body) > 512) {
         return null;
@@ -50,7 +51,8 @@ function decode(string $body): ?array
     if (isset($values['metric'])) {
         return count($values) === 1 && in_array($values['metric'], [...SCREENS, ...CLICKS], true) ? $values : null;
     }
-    $fixed = ['notice'=>'v3','idsite'=>'3','apiv'=>'1','rec'=>'1'];
+    $origin = $v4 ? 'https://v4.app.espaciosutil.org/' : 'https://app.espaciosutil.org/';
+    $fixed = ['notice'=>$v4 ? 'v4' : 'v3','idsite'=>$v4 ? '5' : '3','apiv'=>'1','rec'=>'1'];
     if (array_diff_assoc($fixed, $values)
         || !preg_match('/^[a-f0-9]{16}$/D', $values['_id'] ?? '')
         || !in_array($values['dimension1'] ?? '', ['android','ios'], true)
@@ -61,7 +63,7 @@ function decode(string $body): ?array
     $payload = array_diff_key($values, $fixed, array_flip(['_id','dimension1','dimension2','new_visit']));
     if (isset($payload['action_name'])) {
         if (count($payload) !== 2 || !in_array($payload['action_name'], SCREENS, true)
-            || ($payload['url'] ?? '') !== 'https://app.espaciosutil.org/' . $payload['action_name']) {
+            || ($payload['url'] ?? '') !== $origin . $payload['action_name']) {
             return null;
         }
     } else {
@@ -72,7 +74,7 @@ function decode(string $body): ?array
             || ($names ? count($payload) !== 3 || !in_array($payload['e_n'] ?? '', $names, true) : count($payload) !== 2)) {
             return null;
         }
-        $values['url'] = 'https://app.espaciosutil.org/eventos/' . $category;
+        $values['url'] = $origin . 'eventos/' . $category;
     }
     unset($values['notice']);
     $values['cid'] = $values['_id'];
@@ -121,10 +123,10 @@ function localTransport(array $hit): array
     ];
 }
 
-function increment(string $metric): bool
+function increment(string $metric, bool $v4): bool
 {
     global $wpdb;
-    $name = PREFIX . (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Madrid')))->format('Ymd') . '_' . $metric;
+    $name = ($v4 ? PREFIX_V4 : PREFIX) . (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Madrid')))->format('Ymd') . '_' . $metric;
     // Una fila por día y métrica. No se guarda ningún registro por petición.
     return $wpdb->query($wpdb->prepare(
         "INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,'1','no')
@@ -136,7 +138,12 @@ function increment(string $metric): bool
 function countRequest(\WP_REST_Request $request): \WP_REST_Response
 {
     $type = strtolower(trim(explode(';', (string)$request->get_header('content-type'))[0]));
-    $hit = decode($request->get_body());
+    $route = strtolower($request->get_route());
+    if (!in_array($route, ['/cde-metrics/v1/count','/cde-metrics/v2/count'], true)) {
+        return new \WP_REST_Response(null, 400);
+    }
+    $v4 = $route === '/cde-metrics/v2/count';
+    $hit = decode($request->get_body(), $v4);
     if (!$hit || $type !== 'application/x-www-form-urlencoded' || $request->get_query_params()
         || $request->get_header('authorization') || $request->get_header('cookie')) {
         return new \WP_REST_Response(null, 400);
@@ -144,35 +151,41 @@ function countRequest(\WP_REST_Request $request): \WP_REST_Response
     $mode = get_option('cde_metrics_mode', 'off');
     $ok = false;
     if (isset($hit['metric']) && in_array($mode, ['basic','both'], true)) {
-        $ok = increment($hit['metric']);
+        $ok = increment($hit['metric'], $v4);
     } elseif (!isset($hit['metric']) && $mode === 'both') {
         $ok = deliver($hit);
     }
     return new \WP_REST_Response(null, $ok ? 204 : 503, ['Cache-Control'=>'no-store']);
 }
 
-function summary(string $metric, string $day, int $total): array
+function summary(string $metric, string $day, int $total, bool $v4 = false): array
 {
     $screen = explode('_', $metric)[0];
     $visit = bin2hex(random_bytes(8)); // Identifica el informe, nunca un dispositivo.
     return [
-        'idsite'=>'2','cid'=>$visit,'new_visit'=>'1',
-        'url'=>'https://totales.app.espaciosutil.org/' . $screen,
+        'idsite'=>$v4 ? '4' : '2','cid'=>$visit,'new_visit'=>'1',
+        'url'=>($v4 ? 'https://totales.v4.app.espaciosutil.org/' : 'https://totales.app.espaciosutil.org/') . $screen,
         'e_c'=>'totales_diarios','e_a'=>$metric,'e_n'=>$day,'e_v'=>$total,
     ];
 }
 
 function closeDay(): void
 {
+    closeCounters(PREFIX, false);
+    closeCounters(PREFIX_V4, true);
+}
+
+function closeCounters(string $prefix, bool $v4): void
+{
     global $wpdb;
     $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Madrid'));
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s",
-        $wpdb->esc_like(PREFIX) . '%'
+        $wpdb->esc_like($prefix) . '%'
     ));
     foreach ($rows as $row) {
         $key = $row->option_name;
-        $parts = explode('_', substr($key, strlen(PREFIX)), 2);
+        $parts = explode('_', substr($key, strlen($prefix)), 2);
         if (count($parts) !== 2 || !preg_match('/^\d{8}$/D', $parts[0])
             || !in_array($parts[1], [...SCREENS, ...CLICKS], true)) {
             continue;
@@ -188,17 +201,19 @@ function closeDay(): void
         }
         if ($day >= $today->modify('-7 days')->format('Ymd') && $total > 0
             && in_array(get_option('cde_metrics_mode'), ['basic','both'], true)
-            && !deliver(summary($metric, $day, $total))) {
+            && !deliver(summary($metric, $day, $total, $v4))) {
             error_log('CDE: fallo de entrega del total diario ' . $key);
         }
     }
 }
 
 add_action('rest_api_init', static function (): void {
-    register_rest_route('cde-metrics/v1', '/count', [
-        'methods'=>'POST', 'permission_callback'=>'__return_true',
-        'callback'=>__NAMESPACE__ . '\\countRequest',
-    ]);
+    foreach (['cde-metrics/v1', 'cde-metrics/v2'] as $namespace) {
+        register_rest_route($namespace, '/count', [
+            'methods'=>'POST', 'permission_callback'=>'__return_true',
+            'callback'=>__NAMESPACE__ . '\\countRequest',
+        ]);
+    }
 });
 add_action(CRON, __NAMESPACE__ . '\\closeDay');
 add_action('update_option_cde_metrics_mode', __NAMESPACE__ . '\\schedule');
