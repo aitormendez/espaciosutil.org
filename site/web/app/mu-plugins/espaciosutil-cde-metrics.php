@@ -89,15 +89,36 @@ function deliver(array $hit): bool
     if (!production()) {
         return defined('WP_ENV') && WP_ENV === 'staging'; // Ensayo sin salida a Matomo.
     }
-    // El servidor origina una petición nueva, sin copiar IP, cookies ni agente del móvil.
-    $response = wp_remote_post('https://matomo.espaciosutil.org/matomo.php', [
-        'body' => $hit + ['rec'=>'1', 'apiv'=>'1', 'send_image'=>'0', 'cookie'=>'0'],
-        'user-agent' => 'CDE Mobile Metrics/3.0',
-        'timeout' => 2,
-        'redirection' => 0,
-        'cookies' => [],
-    ]);
-    return !is_wp_error($response) && in_array(wp_remote_retrieve_response_code($response), [200,204], true);
+    if (!function_exists('curl_init')) {
+        return false;
+    }
+    // WordPress y Matomo comparten servidor. El tráfico entre procesos es local.
+    // Mantener SNI y validación TLS del dominio público sin reenviar datos de la conexión móvil.
+    $client = curl_init('https://matomo.espaciosutil.org/matomo.php');
+    if ($client === false) {
+        return false;
+    }
+    $options = localTransport($hit);
+    if (!curl_setopt_array($client, $options)) {
+        return false;
+    }
+    $result = curl_exec($client);
+    return $result !== false && curl_getinfo($client, CURLINFO_RESPONSE_CODE) === 204;
+}
+
+function localTransport(array $hit): array
+{
+    return [
+        CURLOPT_RESOLVE => ['matomo.espaciosutil.org:443:127.0.0.1'],
+        CURLOPT_PROXY => '',
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_USERAGENT => 'CDE Mobile Metrics/3.0',
+        CURLOPT_TIMEOUT_MS => 2400,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POSTFIELDS => http_build_query($hit + ['rec'=>'1', 'apiv'=>'1', 'send_image'=>'0', 'cookie'=>'0']),
+    ];
 }
 
 function increment(string $metric): bool

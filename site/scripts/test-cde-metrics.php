@@ -42,3 +42,12 @@ foreach (EVENTS as $event=>$names) {
     check(decode(http_build_query($hit + ['e_n'=>'respuesta privada'])) === null);
 }
 echo "Contrato correcto\n";
+
+$options = \EspacioSutil\Metrics\localTransport(summary('indice', '20261223', 3));
+check($options[CURLOPT_RESOLVE] === ['matomo.espaciosutil.org:443:127.0.0.1']);
+check($options[CURLOPT_SSL_VERIFYHOST] === 2 && $options[CURLOPT_SSL_VERIFYPEER] === true);
+check($options[CURLOPT_FOLLOWLOCATION] === false);
+parse_str($options[CURLOPT_POSTFIELDS], $sent);
+check($sent['idsite'] === '2' && $sent['e_v'] === '3' && $sent['send_image'] === '0');
+check(!isset($sent['cip']) && !isset($sent['ua']) && !isset($sent['uid']));
+echo "Transporte local correcto\n";
