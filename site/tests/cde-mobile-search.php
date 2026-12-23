@@ -81,7 +81,7 @@ foreach (['creación de la realidad','camuflaje perceptivo','seth','arrecife','r
 for ($i=300; $i<313; ++$i) {
     $posts[$i] = clone $posts[101];
     $posts[$i]->ID = $i;
-    $posts[$i]->post_content = str_repeat('áé ', 99) . 'Ra, luz interior. ' . str_repeat('ö ', 100);
+    $posts[$i]->post_content = str_repeat('para áé ', 99) . 'Ra, luz interior. ' . str_repeat('ö ', 100);
 }
 $one = searchMobile('luz')->data;
 $two = searchMobile('luz', 2)->data;
@@ -89,5 +89,10 @@ check($one['total'] === 13 && count($one['items']) === 10 && count($two['items']
 check(array_column(array_merge($one['items'], $two['items']), 'lesson_id') === range(300,312), 'Orden estable sin duplicados');
 check(searchMobile('luz', 3)->data['items'] === [], 'Fin de lista');
 check(mb_strlen($one['items'][0]['snippet']) <= 200 && str_contains($one['items'][0]['snippet'], 'luz'), 'Fragmento largo');
-check(searchMobile('Ra')->data['total'] >= 13, 'Dos letras');
+$short = searchMobile('Ra')->data;
+check($short['total'] === 13 && str_contains($short['items'][0]['snippet'], 'Ra,'), 'Ra como palabra y fragmento lejos de para');
+check(searchMobile('rá luz')->data['total'] === 13, 'Término corto combinado');
+$posts[102]->post_title = 'Para explorar la obra de «Ra»';
+check(searchMobile('ra')->data['items'][0] === ['lesson_id'=>102,'snippet'=>null], 'Ra entre comillas en el título');
+check(searchMobile('creaci')->data['total'] === 4, 'Mantener búsqueda parcial de términos largos');
 echo ($argv[1] ?? '') === '--json' ? wp_json_encode($examples) : "$count comprobaciones de búsqueda correctas.\n";

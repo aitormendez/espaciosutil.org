@@ -22,6 +22,19 @@ final class LessonSearch
         return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', self::fold($text)));
     }
 
+    // La posición se expresa en caracteres para poder recortar el fragmento original.
+    private static function position(string $text, string $term): int|false
+    {
+        if (mb_strlen($term) !== 2) {
+            return mb_strpos($text, $term);
+        }
+        $pattern = '/(?<![\p{L}\p{N}])' . preg_quote($term, '/') . '(?![\p{L}\p{N}])/u';
+        if (!preg_match($pattern, $text, $match, PREG_OFFSET_CAPTURE)) {
+            return false;
+        }
+        return mb_strlen(substr($text, 0, $match[0][1]));
+    }
+
     // Mismo contenido legible que en el visor. No buscar en atributos, enlaces ni metadatos de bloques.
     private static function text(array $blocks): string
     {
@@ -48,14 +61,21 @@ final class LessonSearch
         $plain = strtr($plain, ["n\u{0303}"=>'ñ', "N\u{0303}"=>'Ñ']);
         $plain = str_replace(["\u{0301}", "\u{0308}"], '', $plain);
         $folded = self::fold($plain);
+        $first = null;
+        $short = null;
         foreach ($missing as $term) {
-            if (!str_contains($folded, $term)) {
+            $position = self::position($folded, $term);
+            if ($position === false) {
                 return null;
             }
+            $first ??= $position;
+            if (mb_strlen($term) === 2) {
+                $short ??= $position;
+            }
         }
-        $at = mb_strpos($folded, $phrase);
+        $at = $short ?? mb_strpos($folded, $phrase);
         if ($at === false) {
-            $at = mb_strpos($folded, reset($missing));
+            $at = $first;
         }
         $length = mb_strlen($plain);
         if ($length <= 200) {
@@ -89,7 +109,7 @@ final class LessonSearch
                 continue;
             }
             $title = self::words(html_entity_decode(wp_strip_all_tags(get_the_title($id)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-            $missing = array_filter($terms, static fn($term) => !str_contains($title, $term));
+            $missing = array_filter($terms, static fn($term) => self::position($title, $term) === false);
             $snippet = $missing ? self::snippet($post, $missing, $phrase) : null;
             if ($missing && $snippet === null) {
                 continue;
