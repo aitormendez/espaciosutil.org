@@ -47,30 +47,124 @@ final class SharedTrial
         if (empty($wpdb->pmpro_membership_orders)) {
             throw new \RuntimeException('No se puede comprobar el checkout web');
         }
-        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->pmpro_membership_orders} WHERE user_id=%d AND membership_id IN (11,12,13) AND status IN ('token','review') LIMIT 1", $user));
-        if ($wpdb->last_error) {
+        $orders = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,user_id,membership_id,status,gateway,gateway_environment,payment_transaction_id,subscription_transaction_id
+             FROM {$wpdb->pmpro_membership_orders} WHERE user_id=%d AND membership_id IN (11,12,13)
+             AND status IN ('token','review','pending')", $user
+        ), ARRAY_A);
+        if ($wpdb->last_error || !is_array($orders)) {
             throw new \RuntimeException('No se puede comprobar el checkout web');
         }
-        return (bool) $found;
+        foreach ($orders as $order) {
+            $environment = $order['gateway_environment'];
+            if (in_array($environment, ['sandbox','live'], true) && $environment !== Membership::webEnvironment()) {
+                continue;
+            }
+            if (!StripeMembership::expiredOrder($order)) {
+                return true;
+            }
+        }
+        return false;
     }
-    public static function reserve(int $user, string $provider, string $product, string $base, string $offer): bool|\WP_Error
+    public static function reservation(int $user): ?array
     {
+        global $wpdb;
         wp_cache_delete($user, 'user_meta');
         $old = get_user_meta($user, 'cde_purchase_intent', true);
-        $choice = ['provider' => $provider,'product_id' => $product,'base_plan_id' => $base,'offer_id' => $offer];
-        if (is_array($old) && ($old['expires'] ?? 0) > time()) {
-            // Web checkout cannot open another payment while an earlier attempt is unresolved.
-            if ($provider === 'web' || array_diff_assoc($choice, $old)) {
-                return Membership::error('purchase_in_progress', 'Hay una contratación iniciada. Comprueba su resultado antes de elegir otro plan o proveedor.', 409);
-            }
-            return true;
+        if ($wpdb->last_error || ($old !== '' && (!is_array($old) || !isset($old['expires'], $old['provider'])))) {
+            throw new \RuntimeException('Reserva no disponible');
         }
-        $choice['expires'] = time() + 86400;
+        return is_array($old) && $old['expires'] > time() ? $old : null;
+    }
+    public static function reserve(int $user, string $provider, string $product, string $base, string $offer, string $previous = ''): array|\WP_Error
+    {
+        if (self::reservation($user)) {
+            return Membership::error('purchase_in_progress', 'Ya hay una contratación iniciada. Comprueba su resultado antes de repetirla.', 409);
+        }
+        $choice = ['intent_id' => wp_generate_uuid4(),'provider' => $provider,'product_id' => $product,
+            'base_plan_id' => $base,'offer_id' => $offer,'previous_hash' => $previous,'expires' => time() + 86400];
         update_user_meta($user, 'cde_purchase_intent', $choice);
-        if (get_user_meta($user, 'cde_purchase_intent', true) !== $choice) {
+        if (self::reservation($user) !== $choice) {
             return Membership::error('storage_unavailable', 'No se pudo reservar la contratación. Inténtalo más tarde.', 503);
         }
-        return true;
+        return $choice;
+    }
+    private static function clear(int $user, array $intent): void
+    {
+        if (!delete_user_meta($user, 'cde_purchase_intent', $intent)) {
+            throw new \RuntimeException('No se pudo liberar la reserva');
+        }
+    }
+    public static function cancel(int $user, array $body): array|\WP_Error
+    {
+        return Membership::locked('user:' . $user, function () use ($user, $body) {
+            $intent = self::reservation($user);
+            if (!$intent || !in_array($intent['provider'], ['apple','google'], true)
+                || empty($intent['intent_id']) || $intent['intent_id'] !== ($body['intent_id'] ?? null)
+                || !in_array($body['reason'] ?? '', ['not_started','user_cancelled'], true)
+                || !empty($intent['pending_hash'])) {
+                return Membership::error('intent_unavailable', 'Actualiza tu membresía antes de volver a intentarlo.', 409);
+            }
+            self::clear($user, $intent);
+            return ['released' => true];
+        });
+    }
+    /** Called under the same lock and transaction as persistence. Old restores cannot release a new attempt. */
+    public static function settle(int $user, array $data, string $hash, bool $new): void
+    {
+        $intent = self::reservation($user);
+        if (!$intent || $intent['provider'] !== $data['provider'] || $intent['product_id'] !== $data['product_id']
+            || (!$new && ($intent['pending_hash'] ?? '') !== $hash)
+            || (($intent['pending_hash'] ?? $hash) !== $hash)
+            || (!empty($intent['previous_hash']) && $intent['previous_hash'] !== Membership::referenceHash($data['provider'], $data['linked_reference'] ?? ''))) {
+            return;
+        }
+        if (in_array($data['status'], ['pending','hold','paused'], true)) {
+            $intent['pending_hash'] = $hash;
+            update_user_meta($user, 'cde_purchase_intent', $intent);
+            if (self::reservation($user) !== $intent) {
+                throw new \RuntimeException('No se pudo guardar la operación pendiente');
+            }
+        } elseif (in_array($data['status'], ['active','grace','cancelled'], true) || isset($intent['pending_hash'])) {
+            self::clear($user, $intent);
+        }
+    }
+    public static function webCompleted(int $user, $order): void
+    {
+        if (!$user || (int) ($order->user_id ?? 0) !== $user || ($order->status ?? '') !== 'success') {
+            return;
+        }
+        Membership::locked('user:' . $user, static function () use ($user, $order) {
+            $intent = self::reservation($user);
+            if (($intent['provider'] ?? '') === 'web' && $intent['product_id'] === (string) $order->membership_id
+                && ($order->gateway_environment ?? '') === Membership::webEnvironment()
+                && (int) ($order->timestamp ?? 0) >= $intent['expires'] - 86400) {
+                self::clear($user, $intent);
+            }
+        });
+    }
+    /** A verified external trial may collide with a web checkout. Never log the receipt. */
+    public static function needsReview(int $user): bool
+    {
+        return !empty(get_user_meta($user, 'cde_billing_review', true));
+    }
+    public static function flagConflict(int $user, string $hash, string $reason): void
+    {
+        $issues = get_user_meta($user, 'cde_billing_review', true) ?: [];
+        if (!isset($issues[$hash])) {
+            $issues[$hash] = ['reason' => $reason,'created' => time()];
+            if (!update_user_meta($user, 'cde_billing_review', $issues)) {
+                throw new \RuntimeException('No se pudo guardar la incidencia');
+            }
+        }
+    }
+    public static function resolveConflict(int $user, string $hash): void
+    {
+        $issues = get_user_meta($user, 'cde_billing_review', true);
+        if (isset($issues[$hash])) {
+            unset($issues[$hash]);
+            update_user_meta($user, 'cde_billing_review', $issues);
+        }
     }
     public static function consume(int $user, string $referenceHash): bool|\WP_Error
     {
@@ -80,8 +174,7 @@ final class SharedTrial
             return Membership::error('trial_already_used', 'La prueba de esta cuenta ya se utilizó. Contacta con soporte para revisar esta compra.', 409);
         }
         if (!$used) {
-            $intent = get_user_meta($user, 'cde_purchase_intent', true);
-            if (is_array($intent) && ($intent['provider'] ?? '') === 'web' && ($intent['expires'] ?? 0) > time()) {
+            if ((self::reservation($user)['provider'] ?? '') === 'web') {
                 return Membership::error('purchase_in_progress', 'Hay una contratación web pendiente. Contacta con soporte para revisar su resultado.', 409);
             }
             if (self::pendingWebOrder($user)) {
@@ -108,23 +201,33 @@ final class SharedTrial
         try {
             $result = Membership::locked('user:' . $user, function () use ($user, $level, $reserve) {
                 foreach (Membership::rows($user) as $row) {
-                    if (Membership::grants($row, time()) || in_array($row['state'], ['pending','hold','paused'], true)) {
+                    if (Membership::blocksPurchase($row)) {
                         return Membership::error('already_subscribed', 'Gestiona tu suscripción en Apple o Google Play para evitar otra contratación.', 409);
                     }
                 }
-                wp_cache_delete($user, 'user_meta');
-                $intent = get_user_meta($user, 'cde_purchase_intent', true);
-                if (is_array($intent) && ($intent['expires'] ?? 0) > time()) {
+                if (self::needsReview($user)) {
+                    return Membership::error('membership_review', 'Contacta con soporte para revisar tu membresía antes de contratar.', 409);
+                }
+                if (self::reservation($user)) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación iniciada. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }
-                // Sin tiendas activas no hay una compra nativa concurrente que reservar.
-                if (!Membership::enabled('google') && !Membership::enabled('apple')) {
+                if (!Membership::salesOpen('google') && !Membership::salesOpen('apple')) {
                     return true;
+                }
+                foreach (Membership::webSubscriptions($user) as $subscription) {
+                    if ((int) $subscription->get_membership_level_id() === (int) $level->id
+                        && !in_array($subscription->get_status(), ['cancelled','canceled','expired','inactive','incomplete_expired'], true)) {
+                        return Membership::error('already_subscribed', 'Revisa tu suscripción web antes de repetir la contratación.', 409);
+                    }
                 }
                 if (self::pendingWebOrder($user)) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación web pendiente. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }
-                return $reserve ? self::reserve($user, 'web', (string) $level->id, '', '') : true;
+                if (!$reserve) {
+                    return true;
+                }
+                $reserved = self::reserve($user, 'web', (string) $level->id, '', '');
+                return is_wp_error($reserved) ? $reserved : true;
             });
             if (!is_wp_error($result)) {
                 return $result === true;

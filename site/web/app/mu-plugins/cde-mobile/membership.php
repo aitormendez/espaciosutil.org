@@ -44,6 +44,12 @@ final class Membership
         return self::configured($provider, false);
     }
 
+    public static function salesOpen(string $provider): bool
+    {
+        // Verification, notifications and restoration must survive a sales stop.
+        return $provider === 'google' && self::enabled($provider)
+            && (self::config()[$provider]['sales_enabled'] ?? false) === true;
+    }
     private static function configured(string $provider, bool $notification): bool
     {
         $cfg = self::config()[$provider] ?? [];
@@ -193,7 +199,33 @@ final class Membership
         if (!class_exists('PMPro_Subscription')) {
             return [];
         }
-        return \PMPro_Subscription::get_subscriptions(['user_id' => $user,'membership_level_id' => [11,12,13],'limit' => 100]) ?: [];
+        global $wpdb;
+        $all = \PMPro_Subscription::get_subscriptions(['user_id' => $user,'membership_level_id' => [11,12,13],'limit' => 100]);
+        if ($wpdb->last_error || !is_array($all) || count($all) >= 100) {
+            throw new \RuntimeException('No se pudo comprobar el historial web');
+        }
+        return array_values(array_filter($all, static function ($s) {
+            $env = $s->get_gateway_environment();
+            return !in_array($env, ['live','sandbox'], true) || $env === self::webEnvironment();
+        }));
+    }
+    public static function blocksPurchase(array $row): bool
+    {
+        // A missed renewal is not evidence that an active, recoverable payment ended.
+        return self::grants($row, time()) || !in_array($row['state'], ['expired','cancelled','revoked','replaced'], true);
+    }
+    private static function webLevel(int $user): bool
+    {
+        global $wpdb;
+        $id = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}pmpro_memberships_users WHERE user_id=%d AND membership_id IN (11,12,13) AND status='active' LIMIT 1", $user));
+        if ($wpdb->last_error) {
+            throw new \RuntimeException('No se pudo comprobar el nivel web');
+        }
+        return (bool) $id;
+    }
+    private static function webBlocks(string $status): bool
+    {
+        return !in_array($status, ['cancelled','canceled','expired','inactive','incomplete_expired'], true);
     }
     private static function products(int $user, bool $changing = false): array
     {
@@ -225,26 +257,56 @@ final class Membership
         }
         return self::locked('user:' . $user, function () use ($user) {
             $subs = [];
-            foreach (self::rows($user) as $row) {
+            $native = self::rows($user);
+            foreach ($native as $row) {
                 $level = pmpro_getLevel((int) $row['level_id']);
                 $subs[] = ['id' => $row['id'],'provider' => $row['provider'],'product_id' => $row['product_id'],'plan' => $level ? wp_strip_all_tags($level->name) : 'Membresía CDE','status' => $row['state'],'expires_at' => (int) $row['expires_at'] > 0 ? gmdate('c', (int) $row['expires_at']) : null,'auto_renew' => (bool) $row['auto_renew'],'manage' => 'store'];
             }
+            $web = self::webLevel($user) || !class_exists('PMPro_Subscription');
+            $webContracts = 0;
             foreach (self::webSubscriptions($user) as $s) {
+                $recurring = self::webBlocks((string) $s->get_status());
                 $level = pmpro_getLevel((int) $s->get_membership_level_id());
                 $item = ['id' => 'web:' . $s->get_id(),'provider' => $s->get_gateway() === 'stripe' ? 'stripe' : 'web','product_id' => null,'plan' => $level ? wp_strip_all_tags($level->name) : 'Membresía web','status' => $s->get_status(),'expires_at' => null,'auto_renew' => null,'manage' => 'support'];
                 if ($s->get_gateway() === 'stripe' && $s->get_gateway_environment() === self::webEnvironment() && StripeMembership::enabled()) {
                     $live = StripeMembership::snapshot($s->get_subscription_transaction_id());
+                    $web = $web || is_wp_error($live);
+                    $recurring = $recurring || (!is_wp_error($live) && self::webBlocks((string) ($live['status'] ?? '')));
                     if (!is_wp_error($live)) {
                         $item = array_merge($item, $live, ['manage' => 'stripe']);
                     }
+                }
+                if ($recurring) {
+                    $webContracts++;
+                    $web = true;
                 }
                 $subs[] = $item;
             }
             $permission = Access::member($user);
             if (is_wp_error($permission) && ($permission->get_error_data()['status'] ?? 0) === 503) {
                 return $permission;
-            }$granted = $permission === true;
-            return ['access' => $granted,'purchase_available' => !$granted && !array_filter($subs, static fn($s) => in_array($s['status'], ['active','trialing','past_due','pending','hold','paused','grace'], true)),'store_ready' => ['apple' => self::enabled('apple'),'google' => self::enabled('google')],'products' => self::products($user, $granted),'subscriptions' => $subs,'account_token' => self::accountToken($user)];
+            }
+            $granted = $permission === true;
+            $sales = ['apple' => self::salesOpen('apple'),'google' => self::salesOpen('google')];
+            $busy = SharedTrial::reservation($user) !== null || (in_array(true, $sales, true) && SharedTrial::pendingWebOrder($user));
+            $blocking = array_values(array_filter($native, [self::class,'blocksPurchase']));
+            $review = $webContracts + count($blocking) > 1 || SharedTrial::needsReview($user);
+            $canSell = !$review && !$web && !$busy && in_array(true, $sales, true);
+            $change = null;
+            if ($canSell && $granted && count($blocking) === 1) {
+                $current = $blocking[0];
+                if (($sales[$current['provider']] ?? false) && $current['state'] === 'active'
+                    && $current['auto_renew'] && self::grants($current, time())) {
+                    $change = $current['id'];
+                }
+            }
+            return [
+                'access' => $granted,'review_required' => $review,'purchase_available' => $canSell && !$granted && !$blocking,
+                'purchase_in_progress' => $busy || in_array('pending', array_column($blocking, 'state'), true),
+                'change_subscription_id' => $change,'sales_open' => $sales,
+                'store_ready' => ['apple' => self::enabled('apple'),'google' => self::enabled('google')],
+                'products' => self::products($user, $granted),'subscriptions' => $subs,'account_token' => self::accountToken($user),
+            ];
         });
     }
     public static function intent(int $user, array $body): array|\WP_Error
@@ -256,11 +318,40 @@ final class Membership
             if ($body['provider'] !== 'google') {
                 return self::error('trial_unavailable', 'La contratación en Apple está pendiente de validar la prueba gratuita compartida.', 503);
             }
-            if (!self::enabled($body['provider'])) {
+            if (!self::salesOpen($body['provider'])) {
                 return self::error('store_unavailable', 'La contratación no está disponible todavía.', 503);
             }
+            if (($body['protocol'] ?? null) !== 2) {
+                return self::error('update_required', 'Actualiza la app antes de contratar.', 409);
+            }
+            $state = self::read($user);
+            if (is_wp_error($state)) {
+                return $state;
+            }
+            if ($state['review_required']) {
+                return self::error('membership_review', 'Contacta con soporte para revisar tus suscripciones antes de contratar.', 409);
+            }
+            if ($state['purchase_in_progress']) {
+                return self::error('purchase_in_progress', 'Comprueba la operación pendiente antes de volver a contratar.', 409);
+            }
+            $previous = '';
+            if (isset($body['subscription_id']) || isset($body['previous_reference'])) {
+                if (!$state['change_subscription_id'] || $state['change_subscription_id'] !== ($body['subscription_id'] ?? null)
+                    || empty($body['previous_reference'])) {
+                    return self::error('subscription_unavailable', 'Restaura la suscripción que quieres cambiar.', 409);
+                }
+                $previous = self::referenceHash($body['provider'], $body['previous_reference']);
+                $owned = array_filter(self::rows($user), static fn($row) => $row['id'] === $body['subscription_id']
+                    && $row['provider'] === $body['provider'] && hash_equals($row['reference_hash'], $previous)
+                    && $row['product_id'] !== $body['product_id']);
+                if (count($owned) !== 1) {
+                    return self::error('subscription_unavailable', 'Revisa la cuenta de la tienda y restaura la compra anterior.', 409);
+                }
+            } elseif (!$state['purchase_available']) {
+                return self::error('already_subscribed', 'Revisa tu membresía antes de contratar otro plan.', 409);
+            }
             $found = null;
-            foreach (self::products($user, !empty($body['subscription_id'])) as $p) {
+            foreach ($state['products'] as $p) {
                 if ($p['provider'] === $body['provider'] && $p['product_id'] === $body['product_id'] && $p['base_plan_id'] === ($body['base_plan_id'] ?? '')) {
                     $found = $p;
                 }
@@ -274,45 +365,12 @@ final class Membership
             if (!array_key_exists('offer_id', $body) || $body['offer_id'] !== $found['trial']['offer_id']) {
                 return self::error('trial_changed', 'Las condiciones de la prueba han cambiado. Actualiza los planes y revísalos antes de continuar.', 409);
             }
-            $response = ['account_token' => self::accountToken($user),'offer_id' => $found['trial']['offer_id'],'trial_days' => $found['trial']['eligible'] ? 7 : 0];
-            if (SharedTrial::pendingWebOrder($user)) {
-                return self::error('purchase_in_progress', 'Hay una contratación web pendiente. Comprueba su resultado antes de contratar.', 409);
-            }
-            if (!empty($body['subscription_id'])) {
-                $owned = array_values(array_filter(self::rows($user), static fn($r) => $r['id'] === $body['subscription_id'] && $r['provider'] === $body['provider'] && self::grants($r, time())));
-                if (count($owned) !== 1) {
-                    return self::error('subscription_unavailable', 'Restaura primero la suscripción que quieres cambiar.', 409);
-                }
-                foreach (self::webSubscriptions($user) as $s) {
-                    if ($s->get_status() === 'active') {
-                        return self::error('multiple_subscriptions', 'Hay otra suscripción web. Contacta con soporte antes de cambiar de plan.', 409);
-                    }
-                }
-                return $response;
-            }
-            // La contratación inicial no debe duplicar derechos de otro proveedor.
-            $permission = Access::member($user);
-            if (is_wp_error($permission) && ($permission->get_error_data()['status'] ?? 0) === 503) {
-                return $permission;
-            }
-            if ($permission === true) {
-                return self::error('already_member', 'Ya tienes acceso. Puedes gestionar tu membresía actual.', 409);
-            }
-            foreach (self::webSubscriptions($user) as $s) {
-                if ($s->get_status() === 'active') {
-                    return self::error('already_subscribed', 'Ya tienes una suscripción. Revísala antes de contratar.', 409);
-                }
-            }
-            foreach (self::rows($user) as $r) {
-                if (in_array($r['state'], ['pending','hold','paused','grace'], true)) {
-                    return self::error('purchase_pending', 'Hay una compra pendiente. Restáurala o gestiona su proveedor.', 409);
-                }
-            }
-            $reserved = SharedTrial::reserve($user, $body['provider'], $body['product_id'], $body['base_plan_id'] ?? '', $body['offer_id']);
+            $reserved = SharedTrial::reserve($user, $body['provider'], $body['product_id'], $body['base_plan_id'] ?? '', $body['offer_id'], $previous);
             if (is_wp_error($reserved)) {
                 return $reserved;
             }
-            return $response;
+            return ['intent_id' => $reserved['intent_id'],'account_token' => $state['account_token'],
+                'offer_id' => $found['trial']['offer_id'],'trial_days' => $found['trial']['eligible'] ? 7 : 0];
         });
     }
     private static function crypt(string $value, bool $decrypt = false): string
@@ -401,6 +459,9 @@ final class Membership
                 Schema::query('START TRANSACTION');
                 try {
                     $previous = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE reference_hash=%s FOR UPDATE", $hash), ARRAY_A);
+                    if ($wpdb->last_error) {
+                        throw new \RuntimeException('No se pudo consultar la compra');
+                    }
                     if ($previous && ((int) $previous['user_id'] !== $user || $previous['state'] === 'replaced')) {
                         Schema::query('ROLLBACK');
                         return self::error('purchase_owned', 'Esta compra ya está vinculada o ha sido sustituida. Contacta con soporte.', 409);
@@ -408,6 +469,9 @@ final class Membership
                     if (!empty($data['linked_reference']) && $data['linked_reference'] !== $data['reference']) {
                         $linked = self::referenceHash($data['provider'], $data['linked_reference']);
                         $old = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE reference_hash=%s FOR UPDATE", $linked), ARRAY_A);
+                        if ($wpdb->last_error) {
+                            throw new \RuntimeException('No se pudo comprobar el cambio de plan');
+                        }
                         if ($old && (int) $old['user_id'] !== $user) {
                             Schema::query('ROLLBACK');
                             return self::error('purchase_owned', 'No se puede vincular esta compra.', 409);
@@ -428,8 +492,13 @@ final class Membership
                         if (is_wp_error($consumed)) {
                             Schema::query('ROLLBACK');
                             wp_cache_delete($user, 'user_meta');
+                            SharedTrial::flagConflict($user, $hash, $consumed->get_error_code());
                             return $consumed;
                         }
+                    }
+                    SharedTrial::settle($user, $data, $hash, !$previous);
+                    if (!in_array($data['status'], ['pending','hold','paused'], true)) {
+                        SharedTrial::resolveConflict($user, $hash);
                     }
                     Schema::query('COMMIT');
                     wp_cache_delete('user_' . $user . '_levels_active', 'pmpro');
@@ -545,3 +614,4 @@ add_action('cde_mobile_reconcile_memberships', [Membership::class,'reconcile']);
 // PMPro's first hook takes one argument; the later hook runs after account creation.
 add_filter('pmpro_checkout_checks', static fn($continue) => SharedTrial::webCheck($continue), 20, 1);
 add_filter('pmpro_checkout_order_creation_checks', static fn($continue, $level) => SharedTrial::webCheck($continue, $level, true), 20, 2);
+add_action('pmpro_after_checkout', [SharedTrial::class,'webCompleted'], 30, 2);

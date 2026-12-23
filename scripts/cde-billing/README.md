@@ -37,7 +37,7 @@ Antes de activar compras faltan transacciones auténticas de tiendas, notificaci
 
 Instalar dependencias PHP antes del cargador y de las rutas que las utilizan; validar sintaxis, conservar copia previa y comprobar hashes. El verificador y su entorno Python permanecen fuera de `web/`. `Membership::install()` añade una tabla propia sólo desde WP-CLI en un destino validado por `Installation`.
 
-Una reversión debe recuperar el conjunto PHP anterior y el verificador correspondiente, desactivar los proveedores y detener únicamente el evento de reconciliación de este módulo. Conservar la tabla y sus referencias para auditoría; no borrar compras o registros financieros como parte del rollback. Los recibos de despliegue, arquitectura, contrato y pruebas están documentados en el repositorio de la app, `docs/api/membresias-v1.md` y `docs/entregas/membresias-preparacion-2026-09-07.md`.
+Antes de revertir código, cerrar ventas. Usar una revisión compatible con los derechos existentes y verificar que se mantienen el verificador, las notificaciones y el cron. Conservar la tabla y sus referencias para auditoría; no borrar compras o registros financieros como parte del rollback. Los recibos de despliegue, arquitectura, contrato y pruebas están documentados en el repositorio de la app, `docs/api/membresias-v1.md` y `docs/entregas/membresias-preparacion-2026-09-07.md`.
 
 ## Prueba compartida (19 de septiembre)
 
@@ -47,7 +47,17 @@ La selección publicada es `trial: {eligible, days: 7, offer_id}`. La intención
 
 `SharedTrial` usa la misma meta `espaciosutil_pmpro_trial_used` que PMPro y una huella de referencia adicional para restaurar sin repetir la prueba. El consumo y el derecho nativo se confirman dentro de la misma transacción InnoDB y bajo el bloqueo de usuario. Se rechaza otra referencia gratuita, incluso si caducó o se revocó la anterior. Las operaciones web se comprueban con la firma real de los hooks PMPro: primero un argumento; después de autenticar/crear usuario, `pmpro_checkout_order_creation_checks` reserva antes de crear la orden.
 
-La reserva no consume la prueba. Durante 24 horas sólo se puede reintentar la misma elección nativa; otro plan/proveedor o un segundo checkout web requieren comprobar primero el intento. Una orden web `token` o `review` mantiene el bloqueo aunque caduque la reserva; debe reconciliarse antes de retirar ese bloqueo. No eliminar reservas/órdenes para esquivar un pago cuyo resultado sea incierto. Un diálogo cancelado no marca la prueba usada, aunque la reserva temporal puede seguir bloqueando el cambio de proveedor. Estas defensas no convierten las ofertas determinadas por el desarrollador en autorizaciones criptográficas de Google: el servidor deniega un segundo derecho no autorizado; el ensayo real de compra y recuperación sigue pendiente.
+La reserva no consume la prueba. El protocolo 2 exige una única apertura durante 24 horas, también con el mismo plan y en cambios. Una cancelación inequívoca puede liberar la reserva nativa propia mediante su UUID. Si el resultado es incierto se restaura. Una compra pendiente verificada queda protegida aun después de caducar la reserva. Una prueba verificada incompatible se registra en la cuenta con huella, fecha y motivo, sin recibos en claro. Revisar la incidencia antes de autorizar otra alta. No reasignar, cancelar ni cobrar automáticamente.
+
+## Fase 1 de contratación · 23/12/2026
+
+El permiso de vender es independiente de la capacidad de verificar. Para cerrar las altas y cambios basta con quitar o desactivar `google.sales_enabled`. Mantener `enabled`, la configuración de avisos, las claves, los productos y el cron cuando se requiera recuperar o mantener derechos. Apple permanece cerrada en esta fase. Los clientes anteriores conservan la restauración y no pueden obtener una autorización de venta.
+
+Los pedidos CDE de otro entorno explícito se excluyen. La comprobación de Stripe Checkout es de solo lectura y requiere `stripe.checkout_checks_enabled`, `secret_key_file` y entorno coincidente. Es independiente del permiso de gestionar renovaciones. Solo se excluye un token de Stripe verificado como caducado y sin pagar, sin suscripción, factura ni intentos de pago o configuración. La comprobación positiva se conserva 24 horas por sesión, titular y pedido. Clave ausente, errores, revisión y datos incompletos conservan el bloqueo. No se altera el pedido.
+
+El cron de staging ejecuta cada cinco minutos desde el directorio `current` la orden `/usr/bin/flock -n /srv/www/espaciosutil.org/shared/cde-billing/reconcile.lock /usr/bin/wp cron event run cde_mobile_reconcile_memberships --quiet`. Usar el `wp-cli.yml` de la versión activa. Comprobar dos ciclos automáticos antes de validar el ensayo independiente del controlador con una referencia sintética.
+
+Las pruebas CLI de staging se lanzan desde `current`, sin compras nativas preexistentes y bajo el mismo bloqueo de reconciliación. Copiar estos scripts a una carpeta privada fuera de la raíz pública. Ejecutar `wp eval-file "$B/staging-test.php"`, `wp eval-file "$B/stripe-staging-test.php"` y `CDE_MU_TEST="$(realpath web/app/mu-plugins)" wp eval-file "$B/staging-race.php" "$B/staging-race.php"`. Comprobar que no persisten cuentas temporales, pedidos ni filas nativas. La prueba concurrente usa tres procesos independientes y una barrera de arranque.
 
 ## Ejecución del verificador y notificaciones Google
 

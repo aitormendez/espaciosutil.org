@@ -5,11 +5,11 @@ namespace EspacioSutil\Mobile;
 /** Gestión de la suscripción web propia. Clave separada y comprobación de entorno. */
 final class StripeMembership
 {
-    private static function key(): ?string
+    private static function key(string $switch = 'enabled'): ?string
     {
         $cfg = Membership::config()['stripe'] ?? [];
         $file = $cfg['secret_key_file'] ?? '';
-        if (($cfg['enabled'] ?? false) !== true || ($cfg['environment'] ?? '') !== Membership::environment() || !is_readable($file)) {
+        if (($cfg[$switch] ?? false) !== true || ($cfg['environment'] ?? '') !== Membership::environment() || !is_readable($file)) {
             return null;
         }
         $key = trim(file_get_contents($file));
@@ -20,8 +20,59 @@ final class StripeMembership
     {
         return self::key() !== null;
     }
+    /** Never infer expiry from age. Only a terminal Stripe response for this exact session is reusable. */
+    public static function expiredOrder(array $order): bool
+    {
+        if ($order['status'] !== 'token' || $order['gateway'] !== 'stripe'
+            || $order['gateway_environment'] !== Membership::webEnvironment()
+            || !empty($order['payment_transaction_id']) || !empty($order['subscription_transaction_id'])
+            || !function_exists('get_pmpro_membership_order_meta')) {
+            return false;
+        }
+        $id = get_pmpro_membership_order_meta((int) $order['id'], 'stripe_checkout_session_id', true);
+        $live = Membership::environment() === 'production';
+        if (!is_string($id) || !preg_match($live ? '/^cs_live_[a-zA-Z0-9]{1,200}$/D' : '/^cs_test_[a-zA-Z0-9]{1,200}$/D', $id)) {
+            return false;
+        }
+        $fingerprint = hash('sha256', implode(':', [$order['id'],$order['user_id'],$order['membership_id'],$order['gateway_environment'],$id]));
+        $key = 'cde_expired_' . $fingerprint;
+        if (get_transient($key) === 'confirmed') {
+            return true;
+        }
+        $secret = self::key('checkout_checks_enabled');
+        if (!$secret) {
+            return false;
+        }
+        $response = wp_remote_request('https://api.stripe.com/v1/checkout/sessions/' . $id, [
+            'method' => 'GET','timeout' => 3,'redirection' => 0,
+            'headers' => ['Authorization' => 'Bearer ' . $secret,'Stripe-Version' => '2025-02-24.acacia'],
+        ]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            return false;
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if (!is_array($data) || ($data['id'] ?? '') !== $id || ($data['livemode'] ?? null) !== $live
+            || ($data['object'] ?? '') !== 'checkout.session' || ($data['status'] ?? '') !== 'expired'
+            || ($data['payment_status'] ?? '') !== 'unpaid') {
+            return false;
+        }
+        foreach (['subscription','payment_intent','setup_intent','invoice'] as $field) {
+            if (!array_key_exists($field, $data) || $data[$field] !== null) {
+                return false;
+            }
+        }
+        set_transient($key, 'confirmed', 86400);
+        return true;
+    }
     public static function allowsTestRequest(array $args, string $url): bool
     {
+        if (Membership::environment() === 'sandbox' && ($args['redirection'] ?? 5) === 0
+            && ($args['method'] ?? 'GET') === 'GET' && empty($args['body'])
+            && preg_match('~^https://api\.stripe\.com/v1/checkout/sessions/cs_test_[a-zA-Z0-9]{1,200}$~D', $url)) {
+            $secret = self::key('checkout_checks_enabled');
+            $headers = array_change_key_case((array) ($args['headers'] ?? []), CASE_LOWER);
+            return $secret && hash_equals('Bearer ' . $secret, (string) ($headers['authorization'] ?? ''));
+        }
         if (Membership::environment() !== 'sandbox' || !preg_match('~^https://api\.stripe\.com/v1/subscriptions/sub_[A-Za-z0-9]+$~D', $url) || ($args['redirection'] ?? 5) !== 0) {
             return false;
         }
