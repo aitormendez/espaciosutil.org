@@ -108,8 +108,36 @@ try {
   check_billing(!is_wp_error($reservation)&&$reservation['trial_days']===7&&!isset($reservation['introductory_offer_jws']),'Apple eligible without forcing an additional offer');
   check_billing(is_wp_error(Membership::intent($sandboxUser,['provider'=>'google','base_plan_id'=>'month']+$appleIntent)),'Apple checkout blocks simultaneous Play checkout');
   check_billing(!is_wp_error(SharedTrial::cancel($sandboxUser,['intent_id'=>$reservation['intent_id'],'reason'=>'not_started'])),'release Apple checkout');
-  espaciosutil_pmpro_mark_trial_used($sandboxUser);
-  check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent)),'web trial prevents second Apple trial');
+  $appleProof=['provider'=>'apple','account_token'=>$sandboxState['account_token'],'reference'=>'apple-trial-'.$suffix,
+    'environment'=>'sandbox','product_id'=>'synthetic.month','base_plan_id'=>'','offer_id'=>'prueba-7-dias',
+    'trial_used'=>true,'auto_renew'=>true,'linked_reference'=>null,'checked_at'=>time()];
+  $appleMock=tempnam(sys_get_temp_dir(),'cde-apple-');
+  try {
+   file_put_contents($appleMock,'<?php $r=json_decode(stream_get_contents(STDIN),true);$p=json_decode(file_get_contents($argv[1]),true)["fixture"];if($r["environment"]!=="sandbox"||$r["provider"]!=="apple"||$r["action"]!=="verify"||$r["reference"]!==$p["reference"])exit(3);echo json_encode($p);');
+   putenv('CDE_BILLING_PYTHON='.PHP_BINARY);putenv('CDE_BILLING_VERIFIER='.$appleMock);
+   $purchase=['provider'=>'apple','reference'=>$appleProof['reference']];
+   $appleStart=Membership::intent($sandboxUser,$appleIntent);
+   check_billing(!is_wp_error($appleStart),'retry Apple after cancellation');
+   foreach(['active'=>true,'grace'=>true,'hold'=>false,'active_again'=>true,'expired'=>false] as $status=>$expectedAccess) {
+    $appleProof['status']=$status==='active_again'?'active':$status;
+    $appleProof['expires_at']=$status==='expired'?time()-1:time()+3600;
+    $rehearsal['fixture']=$appleProof;
+    file_put_contents($cfg,json_encode($rehearsal));
+    $saved=Membership::purchase($sandboxUser,$purchase);
+    check_billing(!is_wp_error($saved)&&$saved['finishable']===($status!=='hold'),'Apple finish '.$status);
+    $state=Membership::read($sandboxUser);
+    check_billing($state['access']===$expectedAccess,'Apple PMPro '.$status);
+    check_billing(count($state['subscriptions'])===1&&!$state['purchase_in_progress'],'Apple single contract '.$status);
+    check_billing(!espaciosutil_pmpro_user_is_eligible_for_trial($sandboxUser,11)&&!$state['products'][1]['trial']['eligible'],'Apple trial shared with Play and web '.$status);
+   }
+   check_billing(is_wp_error(Membership::purchase($fresh,$purchase)),'Apple receipt cannot move to another account');
+   check_billing(count(Membership::webSubscriptions($sandboxUser))===0,'Apple creates no Stripe contract');
+  } finally {
+   putenv('CDE_BILLING_PYTHON=/usr/bin/false');putenv('CDE_BILLING_VERIFIER='.__FILE__);
+   unlink($appleMock);
+   $wpdb->delete(Schema::table('subscriptions'),['provider'=>'apple','user_id'=>$sandboxUser,'reference_hash'=>Membership::referenceHash('apple',$appleProof['reference'])]);
+  }
+  check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent)),'used trial prevents second Apple trial');
   $appleIntent['offer_id']='';
   check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent))&&!SharedTrial::reservation($sandboxUser),'unavailable signer leaves no reservation');
   $pushCfg['google']['enabled']=false;
