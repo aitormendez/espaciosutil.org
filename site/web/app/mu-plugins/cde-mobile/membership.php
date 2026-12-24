@@ -44,11 +44,25 @@ final class Membership
         return self::configured($provider, false);
     }
 
-    public static function salesOpen(string $provider): bool
+    public static function salesOpen(string $provider, ?int $user = null): bool
     {
         // Verification, notifications and restoration must survive a sales stop.
-        return $provider === 'google' && self::enabled($provider)
-            && (self::config()[$provider]['sales_enabled'] ?? false) === true;
+        if (!self::enabled($provider)) {
+            return false;
+        }
+        $config = self::config();
+        if (defined('WP_ENV') && WP_ENV === 'staging' && ($config['rehearsal_registration'] ?? false) === true) {
+            if (($config[$provider]['rehearsal_enabled'] ?? false) !== true) {
+                return false;
+            }
+            if ($user === null) {
+                return false;
+            }
+            $address = get_user_meta($user, 'cde_rehearsal_address', true);
+            return is_string($address) && preg_match('/^cde-[a-f0-9]{12}@example\.invalid$/D', $address) === 1
+                && (get_userdata($user)->user_email ?? '') === $address;
+        }
+        return $provider === 'google' && ($config[$provider]['sales_enabled'] ?? false) === true;
     }
     private static function configured(string $provider, bool $notification): bool
     {
@@ -240,12 +254,12 @@ final class Membership
                     if (!$level) {
                         continue;
                     }
-                    $trial = null;
-                    if ($provider === 'google') {
-                        $trial = SharedTrial::offer($user, $value, $changing);
-                        // Keep the product available for restoration even when purchase policy is missing.
+                    $trial = SharedTrial::offer($user, $value, $changing);
+                    $entry = ['trial' => $trial,'billing_period' => $value['billing_period'] ?? '','provider' => $provider,'product_id' => (string) $id,'base_plan_id' => $value['base_plan_id'] ?? '','level_id' => (int) $level->id,'title' => wp_strip_all_tags($level->name)];
+                    if ($provider === 'apple') {
+                        $entry['subscription_group_id'] = self::config()['apple']['subscription_group_id'];
                     }
-                    $out[] = ['trial' => $trial,'billing_period' => $value['billing_period'] ?? '','provider' => $provider,'product_id' => (string) $id,'base_plan_id' => $value['base_plan_id'] ?? '','level_id' => (int) $level->id,'title' => wp_strip_all_tags($level->name)];
+                    $out[] = $entry;
                 }
             }
         }return $out;
@@ -287,7 +301,7 @@ final class Membership
                 return $permission;
             }
             $granted = $permission === true;
-            $sales = ['apple' => self::salesOpen('apple'),'google' => self::salesOpen('google')];
+            $sales = ['apple' => self::salesOpen('apple', $user),'google' => self::salesOpen('google', $user)];
             $busy = SharedTrial::reservation($user) !== null || (in_array(true, $sales, true) && SharedTrial::pendingWebOrder($user));
             $blocking = array_values(array_filter($native, [self::class,'blocksPurchase']));
             $review = $webContracts + count($blocking) > 1 || SharedTrial::needsReview($user);
@@ -295,7 +309,7 @@ final class Membership
             $change = null;
             if ($canSell && $granted && count($blocking) === 1) {
                 $current = $blocking[0];
-                if (($sales[$current['provider']] ?? false) && $current['state'] === 'active'
+                if ($current['provider'] === 'google' && $sales['google'] && $current['state'] === 'active'
                     && $current['auto_renew'] && self::grants($current, time())) {
                     $change = $current['id'];
                 }
@@ -315,10 +329,7 @@ final class Membership
             return self::error('rate_limited', 'Espera unos minutos.', 429);
         }
         return self::locked('user:' . $user, function () use ($user, $body) {
-            if ($body['provider'] !== 'google') {
-                return self::error('trial_unavailable', 'La contratación en Apple está pendiente de validar la prueba gratuita compartida.', 503);
-            }
-            if (!self::salesOpen($body['provider'])) {
+            if (!self::salesOpen($body['provider'], $user)) {
                 return self::error('store_unavailable', 'La contratación no está disponible todavía.', 503);
             }
             if (($body['protocol'] ?? null) !== 2) {
@@ -365,11 +376,25 @@ final class Membership
             if (!array_key_exists('offer_id', $body) || $body['offer_id'] !== $found['trial']['offer_id']) {
                 return self::error('trial_changed', 'Las condiciones de la prueba han cambiado. Actualiza los planes y revísalos antes de continuar.', 409);
             }
+            $authorization = [];
+            if ($body['provider'] === 'apple') {
+                $installation = $body['app_transaction_id'] ?? '';
+                if (!preg_match('/^[a-zA-Z0-9._-]{1,128}$/D', $installation) || ($body['base_plan_id'] ?? null) !== '') {
+                    return self::error('update_required', 'Comprueba la instalación de TestFlight.', 409);
+                }
+                if (!$found['trial']['eligible']) {
+                    $signed = self::verify('apple', $installation, 'exclude_intro', ['product_id' => $found['product_id']]);
+                    if (is_wp_error($signed) || empty($signed['introductory_offer_jws'])) {
+                        return self::error('trial_unavailable', 'No se pudieron confirmar las condiciones de Apple.', 503);
+                    }
+                    $authorization['introductory_offer_jws'] = $signed['introductory_offer_jws'];
+                }
+            }
             $reserved = SharedTrial::reserve($user, $body['provider'], $body['product_id'], $body['base_plan_id'] ?? '', $body['offer_id'], $previous);
             if (is_wp_error($reserved)) {
                 return $reserved;
             }
-            return ['intent_id' => $reserved['intent_id'],'account_token' => $state['account_token'],
+            return $authorization + ['intent_id' => $reserved['intent_id'],'account_token' => $state['account_token'],
                 'offer_id' => $found['trial']['offer_id'],'trial_days' => $found['trial']['eligible'] ? 7 : 0];
         });
     }
@@ -423,7 +448,8 @@ final class Membership
             && is_string($data['reference'] ?? null) && strlen($data['reference']) > 0 && strlen($data['reference']) <= 4096
             && isset($products[$data['product_id'] ?? '']) && in_array((int) $products[$data['product_id']]['level_id'], [11,12,13], true)
             && in_array($data['status'] ?? '', ['active','grace','cancelled','expired','hold','paused','pending','revoked','replaced'], true)
-            && ($provider !== 'google' || (($data['base_plan_id'] ?? '') === ($products[$data['product_id']]['base_plan_id'] ?? '') && SharedTrial::validSnapshot($data, $products[$data['product_id']])))
+            && ($data['base_plan_id'] ?? '') === ($products[$data['product_id']]['base_plan_id'] ?? '')
+            && SharedTrial::validSnapshot($data, $products[$data['product_id']])
             && is_int($data['expires_at'] ?? null) && $data['expires_at'] >= 0 && is_bool($data['auto_renew'] ?? null)
             && is_int($data['checked_at'] ?? null) && abs(time() - $data['checked_at']) < 120;
     }

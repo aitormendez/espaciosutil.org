@@ -82,6 +82,19 @@ def verify_google(cfg, body):
     return result
 
 
+def apple_offer(tx, products):
+    """Only the verified, original free trial marks an account as used."""
+    from appstoreserverlibrary.models.OfferType import OfferType
+    from appstoreserverlibrary.models.OfferDiscountType import OfferDiscountType
+    if tx.offerType is None and tx.rawOfferType is None and tx.rawOfferDiscountType is None:
+        return ''
+    product = products.get(tx.productId, {})
+    if (tx.offerType != OfferType.INTRODUCTORY_OFFER or tx.offerDiscountType != OfferDiscountType.FREE_TRIAL
+            or tx.offerPeriod not in (None, 'P1W', 'P7D') or not product.get('trial_offer_id')):
+        raise ValueError('offer')
+    return product['trial_offer_id']
+
+
 def verify_apple(cfg, body):
     from appstoreserverlibrary.api_client import AppStoreServerAPIClient
     from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier
@@ -89,9 +102,31 @@ def verify_apple(cfg, body):
     environment = Environment.SANDBOX if cfg['environment'] == 'sandbox' else Environment.PRODUCTION
     verifier = SignedDataVerifier([Path(p).read_bytes() for p in cfg['root_certificates']], True, environment, cfg['bundle_id'], cfg.get('app_apple_id'))
     client = AppStoreServerAPIClient(Path(cfg['private_key_file']).read_bytes(), cfg['key_id'], cfg['issuer_id'], cfg['bundle_id'], environment)
+    if body.get('action') == 'exclude_intro':
+        from appstoreserverlibrary.jws_signature_creator import IntroductoryOfferEligibilitySignatureCreator
+        if (environment != Environment.SANDBOX or cfg.get('rehearsal_enabled') is not True
+                or body['product_id'] not in cfg['products'] or not body['reference']):
+            raise ValueError('eligibility')
+        app = verifier.verify_and_decode_app_transaction(
+            client.get_app_transaction_info(body['reference']).signedAppTransactionInfo)
+        if app.appTransactionId != body['reference']:
+            raise ValueError('app_transaction')
+        signer = IntroductoryOfferEligibilitySignatureCreator(
+            Path(cfg['private_key_file']).read_bytes(), cfg['key_id'], cfg['issuer_id'], cfg['bundle_id'])
+        return {'introductory_offer_jws': signer.create_signature(body['product_id'], False, app.appTransactionId)}
     transaction = verifier.verify_and_decode_signed_transaction(client.get_transaction_info(body['reference']).signedTransactionInfo)
-    if transaction.productId not in cfg['products'] or transaction.subscriptionGroupIdentifier != cfg['subscription_group_id']:
+    if (transaction.productId not in cfg['products'] or transaction.subscriptionGroupIdentifier != cfg['subscription_group_id']
+            or transaction.transactionId != body['reference'] or not transaction.originalTransactionId or not transaction.appAccountToken):
         raise ValueError('product')
+    original = transaction
+    if transaction.transactionId != transaction.originalTransactionId:
+        original = verifier.verify_and_decode_signed_transaction(
+            client.get_transaction_info(transaction.originalTransactionId).signedTransactionInfo)
+    if (original.transactionId != transaction.originalTransactionId or original.productId not in cfg['products']
+            or original.subscriptionGroupIdentifier != cfg['subscription_group_id']
+            or (original.appAccountToken or '').lower() != transaction.appAccountToken.lower()):
+        raise ValueError('original_transaction')
+    original_offer = apple_offer(original, cfg['products'])
     result = client.get_all_subscription_statuses(transaction.originalTransactionId)
     candidates = []
     for group in result.data or []:
@@ -100,8 +135,10 @@ def verify_apple(cfg, body):
             renewal = verifier.verify_and_decode_renewal_info(item.signedRenewalInfo)
             if tx.originalTransactionId != transaction.originalTransactionId or tx.productId not in cfg['products']:
                 continue
-            if renewal.originalTransactionId != tx.originalTransactionId:
+            if (renewal.originalTransactionId != tx.originalTransactionId or tx.subscriptionGroupIdentifier != cfg['subscription_group_id']
+                    or (tx.appAccountToken or '').lower() != transaction.appAccountToken.lower()):
                 raise ValueError('renewal')
+            offer = apple_offer(tx, cfg['products']) or original_offer
             status = {1:'active',2:'expired',3:'hold',4:'grace',5:'revoked'}.get(item.status.value if hasattr(item.status,'value') else item.status)
             if not status:
                 raise ValueError('status')
@@ -110,7 +147,7 @@ def verify_apple(cfg, body):
             expiry = (renewal.gracePeriodExpiresDate if status == 'grace' else tx.expiresDate) or 0
             candidates.append(dict(provider='apple', environment=cfg['environment'], reference=tx.originalTransactionId,
                                    linked_reference=None, product_id=tx.productId, base_plan_id='', account_token=tx.appAccountToken,
-                                   status=status, expires_at=int(expiry/1000),
+                                   status=status, expires_at=int(expiry/1000), offer_id=offer, trial_used=bool(offer),
                                    auto_renew=renewal.autoRenewStatus == 1, checked_at=int(time.time())))
     if len(candidates) != 1:
         raise ValueError('subscription')
@@ -128,7 +165,7 @@ def verify_notification(provider, cfg, body):
         if getattr(decoded.notificationType, 'value', decoded.notificationType) == 'TEST':
             return {'reference': ''}
         tx = verifier.verify_and_decode_signed_transaction(decoded.data.signedTransactionInfo)
-        if tx.productId not in cfg['products']:
+        if tx.productId not in cfg['products'] or tx.subscriptionGroupIdentifier != cfg['subscription_group_id']:
             raise ValueError('product')
         return {'reference': tx.originalTransactionId}
     from google.oauth2.id_token import verify_oauth2_token
@@ -177,7 +214,7 @@ def main():
     if body.get('action') == 'notification':
         print(json.dumps(verify_notification(provider, selected, body)))
         return
-    actions = ('verify', 'acknowledge', 'notification_lookup') if provider == 'google' else ('verify',)
+    actions = ('verify', 'acknowledge', 'notification_lookup') if provider == 'google' else ('verify','exclude_intro')
     if body.get('action', 'verify') not in actions:
         raise ValueError('action')
     result = verify_apple(selected, body) if provider == 'apple' else verify_google(selected, body) if provider == 'google' else None

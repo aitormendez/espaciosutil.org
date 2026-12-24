@@ -81,6 +81,37 @@ try {
   $testCfg=json_decode($originalCfg,true);$testCfg['google']['enabled']=true;$testCfg['google']['package_id']='org.example.synthetic';$testCfg['google']['service_account_file']=$cfg;
   file_put_contents($cfg,json_encode($testCfg));putenv('CDE_BILLING_PYTHON=/usr/bin/false');putenv('CDE_BILLING_VERIFIER='.__FILE__);
   $pushCfg=$testCfg;
+  $rehearsal=$testCfg;
+  $rehearsal['rehearsal_registration']=true;
+  $rehearsal['google']['rehearsal_enabled']=true;
+  $rehearsal['apple']=['enabled'=>true,'rehearsal_enabled'=>true,'environment'=>'sandbox','bundle_id'=>'org.example.synthetic',
+    'issuer_id'=>'synthetic','key_id'=>'synthetic','subscription_group_id'=>'group','private_key_file'=>$cfg,'root_certificates'=>[$cfg],
+    'products'=>['synthetic.month'=>['level_id'=>11,'billing_period'=>'P1M','trial_offer_id'=>'prueba-7-dias']]];
+  file_put_contents($cfg,json_encode($rehearsal));
+  check_billing(!Membership::salesOpen('apple',$fresh)&&!Membership::salesOpen('google',$fresh),'regular accounts cannot start a rehearsal');
+  $address='cde-'.bin2hex(random_bytes(6)).'@example.invalid';
+  $signup=['name'=>'Cuenta sintética','email'=>$address,'consent'=>true];
+  $delivery=request_billing('/auth/register',$signup)->get_data();
+  check_billing(strlen($delivery['sandbox_code']??'')===6&&!email_exists($address),'only simulated mailbox, no access yet');
+  $confirmBody=['code'=>$delivery['sandbox_code'],'registration_token'=>$delivery['registration_token'],'password'=>$password];
+  $confirmed=request_billing('/auth/register/confirm',$confirmBody);
+  $sandboxUser=(int)email_exists($address);$created[]=$sandboxUser;
+  check_billing($confirmed->get_status()===200&&$sandboxUser&&!get_user_meta($sandboxUser,'cde_email_verified_at',true),'simulated address never marked as a verified email');
+  check_billing(!isset(request_billing('/auth/register',$signup)->get_data()['sandbox_code']),'existing account never receives a simulated code');
+  check_billing(!isset(request_billing('/auth/register',['email'=>$email]+$signup)->get_data()['sandbox_code']),'other addresses never receive a simulated code');
+  $sandboxState=Membership::read($sandboxUser);
+  check_billing($sandboxState['sales_open']===['apple'=>true,'google'=>true]&&$sandboxState['purchase_available']&&!$sandboxState['access'],'both sandboxes available only for new synthetic user');
+  $appleIntent=['protocol'=>2,'provider'=>'apple','product_id'=>'synthetic.month','base_plan_id'=>'','offer_id'=>'prueba-7-dias'];
+  check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent)),'installation required');
+  $appleIntent['app_transaction_id']='test-installation';
+  $reservation=Membership::intent($sandboxUser,$appleIntent);
+  check_billing(!is_wp_error($reservation)&&$reservation['trial_days']===7&&!isset($reservation['introductory_offer_jws']),'Apple eligible without forcing an additional offer');
+  check_billing(is_wp_error(Membership::intent($sandboxUser,['provider'=>'google','base_plan_id'=>'month']+$appleIntent)),'Apple checkout blocks simultaneous Play checkout');
+  check_billing(!is_wp_error(SharedTrial::cancel($sandboxUser,['intent_id'=>$reservation['intent_id'],'reason'=>'not_started'])),'release Apple checkout');
+  espaciosutil_pmpro_mark_trial_used($sandboxUser);
+  check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent)),'web trial prevents second Apple trial');
+  $appleIntent['offer_id']='';
+  check_billing(is_wp_error(Membership::intent($sandboxUser,$appleIntent))&&!SharedTrial::reservation($sandboxUser),'unavailable signer leaves no reservation');
   $pushCfg['google']['enabled']=false;
   $pushCfg['google']['notifications_enabled']=true;
   $pushCfg['google']['notification_audience']='https://example.invalid/google';
@@ -102,7 +133,7 @@ try {
   $testCfg['google']['sales_enabled']=true;
   file_put_contents($cfg,json_encode($testCfg));
   $closedApple=Membership::intent($fresh,['provider'=>'apple']+$intentBody);
-  check_billing(is_wp_error($closedApple)&&$closedApple->get_error_code()==='trial_unavailable','apple not offered before shared eligibility');
+  check_billing(is_wp_error($closedApple)&&$closedApple->get_error_code()==='store_unavailable','apple not offered without sandbox configuration');
   $legacy=$intentBody;unset($legacy['protocol']);
   check_billing(Membership::intent($fresh,$legacy)->get_error_code()==='update_required','pre-protocol version cannot start');
   $legacy=$intentBody;unset($legacy['offer_id']);check_billing(is_wp_error(Membership::intent($fresh,$legacy)),'legacy request cannot silently buy without trial policy');

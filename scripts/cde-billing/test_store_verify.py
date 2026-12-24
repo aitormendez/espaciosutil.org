@@ -138,4 +138,65 @@ class GoogleNotificationRouting(unittest.TestCase):
     def test_unknown_voided_type_rejected(self):
         with self.assertRaises(ValueError): self.notice({'packageName': self.cfg['package_id'], 'voidedPurchaseNotification': {'productType': 999, 'purchaseToken': 'synthetic'}})
 
+class AppleSandbox(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        from appstoreserverlibrary.models.JWSTransactionDecodedPayload import JWSTransactionDecodedPayload
+        self.cfg = dict(environment='sandbox', bundle_id='org.example.app', subscription_group_id='group',
+                        private_key_file='unused', key_id='test', issuer_id='test', root_certificates=[],
+                        rehearsal_enabled=True, products={'month':{'trial_offer_id':'week'}})
+        self.original = JWSTransactionDecodedPayload(transactionId='1', originalTransactionId='1', productId='month',
+            appAccountToken='test-account', subscriptionGroupIdentifier='group', rawOfferType=1,
+            rawOfferDiscountType='FREE_TRIAL', offerPeriod='P1W')
+        self.latest = JWSTransactionDecodedPayload(transactionId='2', originalTransactionId='1', productId='month',
+            appAccountToken='test-account', subscriptionGroupIdentifier='group', expiresDate=2000000000000)
+        self.item = SimpleNamespace(signedTransactionInfo='2', signedRenewalInfo='renewal', status=1)
+        self.renewal = SimpleNamespace(originalTransactionId='1',autoRenewStatus=1)
+        def fake(target):
+            mock = patch(target)
+            self.addCleanup(mock.stop)
+            return mock.start()
+        fake('store_verify.Path.read_bytes').return_value=b'fixture'
+        self.client = fake('appstoreserverlibrary.api_client.AppStoreServerAPIClient').return_value
+        self.verifier = fake('appstoreserverlibrary.signed_data_verifier.SignedDataVerifier').return_value
+        self.client.get_transaction_info.side_effect=lambda ref:SimpleNamespace(signedTransactionInfo=ref)
+        self.client.get_all_subscription_statuses.return_value=SimpleNamespace(data=[SimpleNamespace(lastTransactions=[self.item])])
+        self.verifier.verify_and_decode_signed_transaction.side_effect={'1':self.original,'2':self.latest}.__getitem__
+        self.verifier.verify_and_decode_renewal_info.return_value=self.renewal
+
+    def test_trial_survives_renewal_and_expiry(self):
+        for state, expected in [(1,'active'),(2,'expired'),(3,'hold'),(5,'revoked')]:
+            self.item.status = state
+            data = verify_apple(self.cfg, {'reference':'2'})
+            self.assertEqual((data['trial_used'], data['offer_id'], data['status'], data['reference']), (True,'week',expected,'1'))
+        self.assertTrue(verify_apple(self.cfg, {'reference':'1'})['trial_used'])
+
+    def test_regular_renewal_does_not_invent_trial(self):
+        self.original.rawOfferType = self.original.rawOfferDiscountType = None
+        self.assertFalse(verify_apple(self.cfg, {'reference':'2'})['trial_used'])
+
+    def test_foreign_or_unexpected_transactions_rejected(self):
+        for obj, key, value in [(self.latest,'subscriptionGroupIdentifier','X'),(self.latest,'appAccountToken','other'),
+                                (self.original,'productId','X'),(self.original,'offerPeriod','P1M'),
+                                (self.original,'rawOfferDiscountType','PAY_UP_FRONT'),(self.renewal,'originalTransactionId','3')]:
+            old=getattr(obj,key)
+            setattr(obj,key,value)
+            with self.assertRaises(ValueError):
+                verify_apple(self.cfg, {'reference':'2'})
+            setattr(obj,key,old)
+
+    def test_signed_exclusion_only_for_verified_sandbox_installation(self):
+        request = {'reference':'installation','action':'exclude_intro','product_id':'month'}
+        app = self.verifier.verify_and_decode_app_transaction.return_value
+        app.appTransactionId = 'installation'
+        with patch('appstoreserverlibrary.jws_signature_creator.IntroductoryOfferEligibilitySignatureCreator') as signer:
+            sign = signer.return_value.create_signature
+            sign.return_value='a.b.c'
+            self.assertEqual(verify_apple(self.cfg, request), {'introductory_offer_jws':'a.b.c'})
+            for change in [{'environment':'production'}, {'rehearsal_enabled':False}, {'products':{}}]:
+                with self.assertRaises(ValueError): verify_apple({**self.cfg,**change}, request)
+            app.appTransactionId = 'other'
+            with self.assertRaises(ValueError): verify_apple(self.cfg, request)
+            sign.assert_called_once_with('month', False, 'installation')
+
 if __name__=='__main__':unittest.main()

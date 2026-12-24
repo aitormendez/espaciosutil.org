@@ -211,7 +211,7 @@ final class SharedTrial
                 if (self::reservation($user)) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación iniciada. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }
-                if (!Membership::salesOpen('google') && !Membership::salesOpen('apple')) {
+                if (!Membership::salesOpen('google', $user) && !Membership::salesOpen('apple', $user)) {
                     return true;
                 }
                 foreach (Membership::webSubscriptions($user) as $subscription) {

@@ -1032,7 +1032,8 @@
       "offer_id": {
         "type": "string",
         "minLength": 0,
-        "maxLength": 63
+        "maxLength": 63,
+        "description": "Oferta autorizada por WordPress. Vacío para el plan normal."
       },
       "protocol": {
         "type": "integer",
@@ -1044,6 +1045,11 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 4096,
+        "writeOnly": true
+      },
+      "app_transaction_id": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._-]{1,128}$",
         "writeOnly": true
       }
     }
