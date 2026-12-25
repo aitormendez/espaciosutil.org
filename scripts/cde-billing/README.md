@@ -4,6 +4,12 @@ Para desplegar, seguir el [procedimiento de producción](production-runbook.md) 
 
 Actualización 2026-09-19: prueba compartida Google/web implementada y validada con cuentas sintéticas en staging; proveedores deshabilitados. Ninguna prueba de este directorio demuestra una transacción auténtica de Apple, Google o Stripe.
 
+## Ensayo aislado y control de staging
+
+Ejecutar `bash scripts/cde-billing/staging-matrix.sh` desde una copia privada del repositorio en el servidor de staging. Requiere WordPress y PMPro instalados, los tres niveles y una lección activa. Usar una ruta temporal privada fuera de la raíz pública y retirarla después. El proceso carga los módulos candidatos solo en WP-CLI. Usa tablas temporales de la conexión, un catálogo ficticio, verificador externo desactivado y transporte web simulado. No ejecuta la cola general ni dispara compras. Una salida distinta de cero invalida el ensayo.
+
+Ejecutar `wp eval-file /ruta/privada/staging-health.php --skip-themes --quiet` desde el directorio activo de WordPress de staging. Es una lectura agregada. El código 2 indica una incidencia y el 0 indica que ninguno de los umbrales se ha superado. Revisar cualquier error de ejecución por separado. El control detecta programación ausente o atrasada más de cinco minutos, compras sin verificar durante más de quince minutos, estados activos o en gracia vencidos hace al menos cinco minutos, solapamiento de derechos nativos, conflictos registrados o filas de otro entorno. Un pago pendiente reciente se cuenta sin activar la alarma. No ejecuta avisos, reparaciones ni llamadas a las tiendas.
+
 ## Arquitectura
 
 La app envía únicamente una referencia de compra. WordPress controla la cuenta, el producto permitido, el entorno y la persistencia; `store_verify.py` consulta al proveedor mediante su biblioteca o API autenticada. Una notificación autenticada provoca otra consulta al proveedor y no concede acceso por sí misma. Las referencias se cifran con libsodium y se vinculan a una única cuenta, también después de eliminarla. No se crea una suscripción Stripe para una compra de tienda.

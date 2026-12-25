@@ -204,7 +204,7 @@ final class Membership
                 continue;
             }
             $intent = SharedTrial::reservation($user);
-            if (($intent['provider'] ?? '') === 'google' && !empty($intent['previous_hash'])
+            if (($intent['provider'] ?? '') === 'google' && !empty($intent['previous_hash']) && empty($intent['awaiting_link'])
                 && ($intent['pending_hash'] ?? '') === $row['reference_hash']
                 && $intent['product_id'] !== $row['product_id']) {
                 return $end;
@@ -587,7 +587,8 @@ final class Membership
                         throw new \RuntimeException('Persistencia');
                     }
                     if (($data['trial_used'] ?? false) === true) {
-                        $consumed = SharedTrial::consume($user, $hash);
+                        $origin = !$previous || $previous['state'] === 'pending' ? ($old ?? null) : null;
+                        $consumed = SharedTrial::consume($user, $hash, $data, $origin);
                         if (is_wp_error($consumed)) {
                             Schema::query('ROLLBACK');
                             wp_cache_delete($user, 'user_meta');
@@ -595,7 +596,7 @@ final class Membership
                             return $consumed;
                         }
                     }
-                    SharedTrial::settle($user, $data, $hash, !$previous, $old['product_id'] ?? null);
+                    SharedTrial::settle($user, $data, $hash, !$previous, $old['product_id'] ?? null, $previous);
                     if (!in_array($data['status'], ['pending','hold','paused'], true)) {
                         SharedTrial::resolveConflict($user, $hash);
                     }

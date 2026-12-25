@@ -110,7 +110,7 @@ final class SharedTrial
         });
     }
     /** Called under the same lock and transaction as persistence. Old restores cannot release a new attempt. */
-    public static function settle(int $user, array $data, string $hash, bool $new, ?string $linkedProduct = null): void
+    public static function settle(int $user, array $data, string $hash, bool $new, ?string $linkedProduct = null, ?array $previous = null): void
     {
         $intent = self::reservation($user);
         if (!$intent || $intent['provider'] !== $data['provider'] || ($intent['pending_hash'] ?? $hash) !== $hash) {
@@ -121,23 +121,47 @@ final class SharedTrial
         if (!empty($intent['previous_hash'])) {
             // Google can return the old plan and later the new one on the same token.
             $linked = $data['linked_reference'] ?? '';
-            $matchesOrigin = $linked !== ''
-                ? $intent['previous_hash'] === Membership::referenceHash('google', $linked)
-                : $bound;
-            if ($data['provider'] !== 'google' || !$matchesOrigin || $intent['previous_hash'] === $hash
+            if ($data['provider'] !== 'google' || $intent['previous_hash'] === $hash
                 || ($target && ($data['base_plan_id'] ?? '') !== $intent['base_plan_id'])) {
                 return;
+            }
+            // Google omits the origin while a payment is pending. Bind the attempt
+            // for cancellation, but never treat it as proof of a replacement.
+            if ($linked !== '') {
+                if ($intent['previous_hash'] !== Membership::referenceHash('google', $linked)) {
+                    return;
+                }
+                unset($intent['awaiting_link']);
+            } elseif (!$bound || !empty($intent['awaiting_link'])) {
+                if ($target && $bound && $data['status'] === 'expired' && ($previous['state'] ?? '') === 'pending') {
+                    self::clear($user, $intent);
+                    return;
+                }
+                if (!$target || !$new || $data['status'] !== 'pending') {
+                    return;
+                }
+                $intent['awaiting_link'] = true;
             }
             // Before binding was introduced, the target could already be stored.
             if (!$new && !$bound && (!$linkedProduct || $linkedProduct === $intent['product_id'])) {
                 return;
             }
-            if (!$target && (!$new || $linkedProduct !== $data['product_id'] || $data['status'] !== 'active'
+            $fromPending = $bound && ($previous['state'] ?? '') === 'pending' && $linked !== '';
+            if (!$target && ((!$new && !$fromPending) || $linkedProduct !== $data['product_id'] || $data['status'] !== 'active'
                 || $data['auto_renew'] || $data['expires_at'] <= time())) {
                 return;
             }
-        } elseif (!$target || (!$new && !$bound)) {
+        } elseif (!$target) {
             return;
+        } elseif (!$new && !$bound) {
+            // Apple can reuse the original transaction for a new paid period.
+            if ($data['provider'] !== 'apple' || !$previous || $previous['state'] !== 'expired'
+                || (int) $previous['expires_at'] > time() || $data['status'] !== 'active' || $data['expires_at'] <= time()
+                || $intent['offer_id'] !== '' || $data['offer_id'] !== ''
+                || $previous['account_token'] !== strtolower($data['account_token'])
+                || $previous['environment'] !== $data['environment']) {
+                return;
+            }
         }
         if (!$target || in_array($data['status'], ['pending','hold','paused'], true)) {
             $intent['pending_hash'] = $hash;
@@ -190,11 +214,26 @@ final class SharedTrial
             update_user_meta($user, 'cde_billing_review', $issues);
         }
     }
-    public static function consume(int $user, string $referenceHash): bool|\WP_Error
+    // Only the remaining time on the original Google plan may follow a replacement token.
+    private static function continuesTrial(int $user, string $hash, string $owner, array $data, ?array $origin): bool
+    {
+        if (!$origin || $data['provider'] !== 'google' || $origin['provider'] !== 'google'
+            || $owner === '' || $owner !== $origin['reference_hash'] || $origin['state'] !== 'active'
+            || $origin['environment'] !== $data['environment'] || $origin['account_token'] !== strtolower($data['account_token'])
+            || $origin['product_id'] !== $data['product_id'] || $data['status'] !== 'active' || $data['auto_renew']
+            || $data['expires_at'] <= time() || $data['expires_at'] > (int) $origin['expires_at']) {
+            return false;
+        }
+        $intent = self::reservation($user);
+        return ($intent['provider'] ?? '') === 'google' && $intent['previous_hash'] === $owner
+            && ($intent['pending_hash'] ?? $hash) === $hash && $intent['offer_id'] === ''
+            && $intent['product_id'] !== $data['product_id'];
+    }
+    public static function consume(int $user, string $referenceHash, array $data = [], ?array $origin = null): bool|\WP_Error
     {
         $used = self::used($user);
         $owner = get_user_meta($user, 'cde_trial_reference', true);
-        if ($used && $owner !== $referenceHash) {
+        if ($used && $owner !== $referenceHash && !self::continuesTrial($user, $referenceHash, $owner, $data, $origin)) {
             return Membership::error('trial_already_used', 'La prueba de esta cuenta ya se utilizó. Contacta con soporte para revisar esta compra.', 409);
         }
         if (!$used) {

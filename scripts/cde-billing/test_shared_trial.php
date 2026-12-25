@@ -97,6 +97,41 @@ namespace EspacioSutil\Mobile {
     SharedTrial::reserve(9,'google','year','yearly','',$previous);
     SharedTrial::settle(9,$target,'new',true,'semester');
     expect(SharedTrial::reservation(9)===null,'first notification after transition also settles');
+    $origin=['provider'=>'google','reference_hash'=>$previous,'product_id'=>'semester','state'=>'active',
+        'expires_at'=>$current['expires_at'],'account_token'=>'owner','environment'=>'sandbox'];
+    $continued=$current+['account_token'=>'owner','environment'=>'sandbox'];
+    SharedTrial::reserve(31,'google','year','yearly','',$previous);
+    expect(SharedTrial::consume(31,$previous)===true,'original trial');
+    foreach ([['auto_renew'=>true],['expires_at'=>$origin['expires_at']+1],['product_id'=>'year'],
+        ['environment'=>'production'],['account_token'=>'other'],['status'=>'hold']] as $invalid) {
+        expect(is_wp_error(SharedTrial::consume(31,'replacement',$invalid+$continued,$origin)),'cannot transfer trial with different '.key($invalid));
+    }
+    expect(SharedTrial::consume(31,'replacement',$continued,$origin)===true,'same plan and period continue on authorized token');
+    expect(is_wp_error(SharedTrial::consume(31,$previous)),'cannot reuse replaced trial');
+    $expired=['state'=>'expired','expires_at'=>time()-1,'account_token'=>'owner','environment'=>'sandbox'];
+    $paid=['provider'=>'apple','account_token'=>'owner','environment'=>'sandbox','product_id'=>'year',
+        'offer_id'=>'','status'=>'active','expires_at'=>time()+60];
+    SharedTrial::reserve(32,'apple','year','','');
+    foreach ([['status'=>'expired'],['expires_at'=>time()-1],['account_token'=>'other'],['environment'=>'production'],
+        ['product_id'=>'month'],['offer_id'=>'prueba-7-dias']] as $invalid) {
+        SharedTrial::settle(32,$invalid+$paid,'original',false,null,$expired);
+        expect(SharedTrial::reservation(32)!==null,'Apple cannot settle on '.key($invalid));
+    }
+    SharedTrial::settle(32,$paid,'original',false,null,$expired);
+    expect(SharedTrial::reservation(32)===null,'Apple paid reactivation after expiry');
+    $pending=['status'=>'pending','linked_reference'=>null]+$target;
+    $held=SharedTrial::reserve(33,'google','year','yearly','',$previous);
+    SharedTrial::settle(33,$pending,'in-progress',true);
+    expect(!empty(SharedTrial::reservation(33)['awaiting_link']),'pending change is not a verified replacement');
+    expect(is_wp_error(SharedTrial::cancel(33,['reason'=>'user_cancelled','intent_id'=>$held['intent_id']])),'pending change cannot be released by client');
+    SharedTrial::settle(33,['linked_reference'=>null]+$target,'in-progress',false,null,['state'=>'pending']);
+    SharedTrial::settle(33,['linked_reference'=>'wrong']+$target,'in-progress',false,null,['state'=>'pending']);
+    SharedTrial::settle(33,['status'=>'expired']+$pending,'other',false,null,['state'=>'pending']);
+    expect(!empty(SharedTrial::reservation(33)['awaiting_link']),'missing or unrelated link does not confirm change');
+    SharedTrial::settle(33,$current,'in-progress',false,'semester',['state'=>'pending']);
+    expect(empty(SharedTrial::reservation(33)['awaiting_link']) && !empty(SharedTrial::reservation(33)['pending_hash']),'verified bridge binds after pending payment');
+    SharedTrial::settle(33,['linked_reference'=>null]+$target,'in-progress',false);
+    expect(SharedTrial::reservation(33)===null,'confirmed target after verified bridge');
     SharedTrial::reserve(10,'google','year','yearly','',$previous);
     $later=time()+90*86400;
     SharedTrial::settle(10,['expires_at'=>$later]+$current,'deferred',true,'semester');
