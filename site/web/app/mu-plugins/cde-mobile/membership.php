@@ -522,7 +522,7 @@ final class Membership
                             return $consumed;
                         }
                     }
-                    SharedTrial::settle($user, $data, $hash, !$previous);
+                    SharedTrial::settle($user, $data, $hash, !$previous, $old['product_id'] ?? null);
                     if (!in_array($data['status'], ['pending','hold','paused'], true)) {
                         SharedTrial::resolveConflict($user, $hash);
                     }

@@ -110,16 +110,36 @@ final class SharedTrial
         });
     }
     /** Called under the same lock and transaction as persistence. Old restores cannot release a new attempt. */
-    public static function settle(int $user, array $data, string $hash, bool $new): void
+    public static function settle(int $user, array $data, string $hash, bool $new, ?string $linkedProduct = null): void
     {
         $intent = self::reservation($user);
-        if (!$intent || $intent['provider'] !== $data['provider'] || $intent['product_id'] !== $data['product_id']
-            || (!$new && ($intent['pending_hash'] ?? '') !== $hash)
-            || (($intent['pending_hash'] ?? $hash) !== $hash)
-            || (!empty($intent['previous_hash']) && $intent['previous_hash'] !== Membership::referenceHash($data['provider'], $data['linked_reference'] ?? ''))) {
+        if (!$intent || $intent['provider'] !== $data['provider'] || ($intent['pending_hash'] ?? $hash) !== $hash) {
             return;
         }
-        if (in_array($data['status'], ['pending','hold','paused'], true)) {
+        $bound = isset($intent['pending_hash']);
+        $target = $intent['product_id'] === $data['product_id'];
+        if (!empty($intent['previous_hash'])) {
+            // Google can return the old plan and later the new one on the same token.
+            $linked = $data['linked_reference'] ?? '';
+            $matchesOrigin = $linked !== ''
+                ? $intent['previous_hash'] === Membership::referenceHash('google', $linked)
+                : $bound;
+            if ($data['provider'] !== 'google' || !$matchesOrigin || $intent['previous_hash'] === $hash
+                || ($target && ($data['base_plan_id'] ?? '') !== $intent['base_plan_id'])) {
+                return;
+            }
+            // Before binding was introduced, the target could already be stored.
+            if (!$new && !$bound && (!$linkedProduct || $linkedProduct === $intent['product_id'])) {
+                return;
+            }
+            if (!$target && (!$new || $linkedProduct !== $data['product_id'] || $data['status'] !== 'active'
+                || $data['auto_renew'] || $data['expires_at'] <= time())) {
+                return;
+            }
+        } elseif (!$target || (!$new && !$bound)) {
+            return;
+        }
+        if (!$target || in_array($data['status'], ['pending','hold','paused'], true)) {
             $intent['pending_hash'] = $hash;
             update_user_meta($user, 'cde_purchase_intent', $intent);
             if (self::reservation($user) !== $intent) {

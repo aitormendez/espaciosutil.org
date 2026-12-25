@@ -67,6 +67,36 @@ namespace EspacioSutil\Mobile {
     expect(is_wp_error(SharedTrial::cancel(2,['reason'=>'user_cancelled','intent_id'=>$next['intent_id']])),'pending payment protected');
     SharedTrial::settle(2,$purchase,'pending',false);
     expect(SharedTrial::reservation(2)===null,'confirmed payment releases reservation');
+    // Google first returns the current product under the replacement token.
+    $previous=Membership::referenceHash('google','old');
+    $change=SharedTrial::reserve(7,'google','year','yearly','',$previous);
+    $current=['provider'=>'google','product_id'=>'semester','base_plan_id'=>'semester','status'=>'active',
+        'auto_renew'=>false,'linked_reference'=>'old','expires_at'=>time()+300];
+    $target=['product_id'=>'year','base_plan_id'=>'yearly','auto_renew'=>true]+$current;
+    SharedTrial::settle(7,['linked_reference'=>'other']+$current,'foreign',true,'semester');
+    SharedTrial::settle(7,$current,'foreign',true,'month');
+    expect(SharedTrial::reservation(7)===$change,'unrelated purchase cannot bind');
+    SharedTrial::settle(7,$current,'replacement',true,'semester');
+    expect((SharedTrial::reservation(7)['pending_hash']??null)==='replacement','deferred purchase bound before activation');
+    SharedTrial::settle(7,$target,'other',true);
+    SharedTrial::settle(7,['base_plan_id'=>'other']+$target,'replacement',false);
+    SharedTrial::settle(7,['linked_reference'=>'wrong']+$target,'replacement',false);
+    expect(SharedTrial::reservation(7)!==null,'unrelated token, plan or link cannot finish change');
+    SharedTrial::settle(7,['linked_reference'=>null]+$target,'replacement',false);
+    expect(SharedTrial::reservation(7)===null,'verified transition on previously bound token');
+    SharedTrial::reserve(7,'google','month','monthly','',Membership::referenceHash('google','replacement'));
+    SharedTrial::settle(7,$target,'replacement',false);
+    expect(SharedTrial::reservation(7)!==null,'late restore cannot release next change');
+    // Already persisted before the fix. Only an exact verified link can recover it.
+    SharedTrial::reserve(8,'google','year','yearly','',$previous);
+    SharedTrial::settle(8,['linked_reference'=>null]+$target,'legacy',false,'semester');
+    SharedTrial::settle(8,$target,'legacy',false);
+    expect(SharedTrial::reservation(8)!==null,'no retroactive match by product alone');
+    SharedTrial::settle(8,$target,'legacy',false,'semester');
+    expect(SharedTrial::reservation(8)===null,'linked target releases legacy change');
+    SharedTrial::reserve(9,'google','year','yearly','',$previous);
+    SharedTrial::settle(9,$target,'new',true,'semester');
+    expect(SharedTrial::reservation(9)===null,'first notification after transition also settles');
     $GLOBALS['meta'][3]['cde_purchase_intent']['expires']=time()-1;
     expect(SharedTrial::reservation(3)===null,'abandoned checkout expires');
     foreach(['active','grace','hold','pending','paused','unknown'] as $state)expect(Membership::blocksPurchase(['state'=>$state,'expires_at'=>1]),'protect '.$state);
