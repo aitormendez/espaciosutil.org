@@ -81,6 +81,24 @@ class ExpiredReplacement(unittest.TestCase):
             self.data['subscriptionState']='SUBSCRIPTION_STATE_'+state
             with self.assertRaises(ValueError): self.snapshot()
 
+    def test_equal_period_and_order_with_explicit_replaced_product(self):
+        self.old.update(expiryTime=self.last['expiryTime'], latestSuccessfulOrderId=self.last['latestSuccessfulOrderId'])
+        for line in (self.old,self.last):
+            line['itemReplacement']={'productId':'synthetic.month'}
+        for _ in range(2):
+            self.data['lineItems'].reverse()
+            result=self.snapshot()
+            self.assertEqual((result['product_id'],result['status']),('synthetic.year','expired'))
+            self.assertFalse(result['auto_renew'])
+        for change in ({'itemReplacement':{}},{'itemReplacement':{'productId':'synthetic.year'}},
+                       {'latestSuccessfulOrderId':'other'}, {'productId':'synthetic.month'}):
+            with self.subTest(change=change):
+                self.data['lineItems']=[self.old,dict(self.last,**change)]
+                with self.assertRaises(ValueError): self.snapshot()
+        self.data['lineItems']=[self.old,self.last]
+        self.data.pop('linkedPurchaseToken')
+        with self.assertRaises(ValueError): self.snapshot()
+
 class SharedTrialSnapshots(unittest.TestCase):
     def snapshot(self, state='ACTIVE', started=True, offer='prueba-7-dias'):
         d=copy.deepcopy(BASE)

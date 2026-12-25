@@ -31,6 +31,16 @@ def google_snapshot(data, reference, environment, products):
             raise ValueError('product')
         last = max(end for end, _ in periods)
         items = [line for end, line in periods if end == last]
+        # Google can report the same final order and expiry on both sides
+        # of a deferred switch. Both lines must identify the same predecessor.
+        if len(items) == len(lines) == 2 and data.get('linkedPurchaseToken'):
+            a, b = items
+            previous = (a.get('itemReplacement') or {}).get('productId')
+            if (previous and previous == (b.get('itemReplacement') or {}).get('productId')
+                    and a['expiryTime'] == b['expiryTime']
+                    and a['latestSuccessfulOrderId'] == b['latestSuccessfulOrderId']
+                    and previous in (a['productId'], b['productId'])):
+                items = [line for line in items if line['productId'] != previous]
     elif len(items) > 1:
         items = [x for x in items if x.get('latestSuccessfulOrderId') and timestamp(x.get('expiryTime')) > int(time.time())]
     if len(items) != 1:
