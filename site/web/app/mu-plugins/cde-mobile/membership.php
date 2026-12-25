@@ -333,6 +333,29 @@ final class Membership
         }
         return $result;
     }
+    // Informational only. The new product cannot grant access before verification.
+    public static function scheduledChange(?array $intent, array $blocking, array $products, int $now): ?array
+    {
+        if (count($blocking) !== 1 || ($intent['provider'] ?? '') !== 'google'
+            || empty($intent['previous_hash']) || empty($intent['pending_hash']) || !empty($intent['awaiting_link'])
+            || $intent['previous_hash'] === $intent['pending_hash'] || ($intent['expires'] ?? 0) <= $now
+            || ($intent['offer_id'] ?? null) !== '' || empty($intent['product_id']) || empty($intent['base_plan_id'])) {
+            return null;
+        }
+        $row = $blocking[0];
+        if ($row['provider'] !== 'google' || $row['state'] !== 'active' || $row['auto_renew']
+            || $row['expires_at'] <= $now || $intent['pending_hash'] !== $row['reference_hash']
+            || $row['product_id'] === $intent['product_id']) {
+            return null;
+        }
+        foreach ($products as $product) {
+            if ($product['provider'] === 'google' && $product['product_id'] === $intent['product_id']
+                && $product['base_plan_id'] === $intent['base_plan_id']) {
+                return ['subscription_id' => $row['id'], 'product_id' => $product['product_id']];
+            }
+        }
+        return null;
+    }
     private static function readSnapshot(int $user): array|\WP_Error
     {
         return self::locked('user:' . $user, function () use ($user) {
@@ -368,7 +391,8 @@ final class Membership
             }
             $granted = $permission === true;
             $sales = ['apple' => self::salesOpen('apple', $user),'google' => self::salesOpen('google', $user)];
-            $busy = SharedTrial::reservation($user) !== null || (in_array(true, $sales, true) && SharedTrial::pendingWebOrder($user));
+            $intent = SharedTrial::reservation($user);
+            $busy = $intent !== null || (in_array(true, $sales, true) && SharedTrial::pendingWebOrder($user));
             $blocking = array_values(array_filter($native, [self::class,'blocksPurchase']));
             $review = $webContracts + count($blocking) > 1 || SharedTrial::needsReview($user);
             $canSell = !$review && !$web && !$busy && in_array(true, $sales, true);
@@ -380,12 +404,14 @@ final class Membership
                     $change = $current['id'];
                 }
             }
+            $products = self::products($user, $granted);
             return [
                 'access' => $granted,'review_required' => $review,'purchase_available' => $canSell && !$granted && !$blocking,
+                'scheduled_change' => $granted && !$web && !$review ? self::scheduledChange($intent, $blocking, $products, time()) : null,
                 'purchase_in_progress' => $busy || in_array('pending', array_column($blocking, 'state'), true),
                 'change_subscription_id' => $change,'sales_open' => $sales,
                 'store_ready' => ['apple' => self::enabled('apple'),'google' => self::enabled('google')],
-                'products' => self::products($user, $granted),'subscriptions' => $subs,'account_token' => self::accountToken($user),
+                'products' => $products,'subscriptions' => $subs,'account_token' => self::accountToken($user),
             ];
         });
     }

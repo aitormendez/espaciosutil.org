@@ -56,6 +56,8 @@ checkSwitchCde(!is_wp_error($save($origin)) && !is_wp_error($save($origin)),'avi
 $first=Membership::read($user);
 checkSwitchCde(!is_wp_error($first) && $first['access'] && $first['purchase_in_progress'] && !$first['purchase_available']
     && pmpro_hasMembershipLevel(12,$user) && !pmpro_hasMembershipLevel(13,$user),'solo semestre vigente antes del cambio');
+checkSwitchCde($first['scheduled_change']===['subscription_id'=>$first['subscriptions'][0]['id'],'product_id'=>'cde_anual'],
+    'destino anual vinculado al semestre vigente');
 while(time()<$origin['expires_at'])usleep(50000);
 $start=microtime(true);
 $sent=false;
@@ -76,6 +78,7 @@ echo 'Tiempo de espera '.round(microtime(true)-$start,2)." s\n";
 checkSwitchCde($sent && !is_wp_error($after) && $after['access'] && !$after['purchase_in_progress'] && !$after['review_required']
     && !$after['purchase_available'] && SharedTrial::reservation($user)===null,'acceso tras nueve segundos y reserva cerrada');
 checkSwitchCde(!empty($after['change_subscription_id']),'se puede gestionar de nuevo el plan activo');
+checkSwitchCde(array_key_exists('scheduled_change',$after) && $after['scheduled_change']===null,'previsión retirada al activar el anual');
 checkSwitchCde(!is_wp_error($save($year)) && is_wp_error($save($origin)),'duplicado anual y aviso semestral tardío');
 checkSwitchCde(pmpro_hasMembershipLevel(13,$user) && !pmpro_hasMembershipLevel([11,12],$user) && Access::member($user)===true
     && count(array_filter(Membership::rows($user),static fn($r)=>Membership::grants($r,time())))===1,'solo nivel anual');
@@ -101,6 +104,23 @@ checkSwitchCde(!is_wp_error($save(['linked_reference'=>null]+$year)) && SharedTr
     'el plan por sí solo no borra una reserva anterior');
 checkSwitchCde(!is_wp_error($save($year)) && SharedTrial::reservation($user)===null,
     'reconciliación de la reserva anterior con origen confirmado');
+$monthlyRef='synthetic-'.wp_generate_uuid4();
+$monthly=['product_id'=>'cde_mensual','base_plan_id'=>$catalog['cde_mensual']['base_plan_id'],
+    'reference'=>$monthlyRef,'linked_reference'=>$new,'expires_at'=>time()+2100]+$base;
+SharedTrial::reserve($user,'google','cde_mensual',$monthly['base_plan_id'],'',Membership::referenceHash('google',$new));
+$requested=Membership::read($user);
+checkSwitchCde($requested['purchase_in_progress'] && $requested['scheduled_change']===null,'una reserva sola no anuncia el mensual');
+$remaining=['reference'=>$monthlyRef,'linked_reference'=>$new,'auto_renew'=>false]+$year;
+checkSwitchCde(!is_wp_error($save($remaining)),'anual sin renovación vinculado al mensual');
+$scheduled=Membership::read($user);
+checkSwitchCde($scheduled['scheduled_change']===['subscription_id'=>$scheduled['subscriptions'][0]['id'],'product_id'=>'cde_mensual']
+    && $scheduled['access'] && $scheduled['subscriptions'][0]['product_id']==='cde_anual'
+    && !pmpro_hasMembershipLevel(11,$user) && pmpro_hasMembershipLevel(13,$user),'el destino mensual todavía no concede acceso');
+checkSwitchCde(!is_wp_error($save($monthly)),'confirmación del mensual');
+$final=Membership::read($user);
+checkSwitchCde($final['scheduled_change']===null && !$final['purchase_in_progress'] && $final['access']
+    && !pmpro_hasMembershipLevel(13,$user) && pmpro_hasMembershipLevel(11,$user) && SharedTrial::used($user),
+    'solo mensual activo y sin otra prueba');
 clean_user_cache($user);
 foreach ([$wpdb->users,$wpdb->usermeta,$table,$levels,$contracts,$orders] as $t) {
     if ($wpdb->query("DROP TEMPORARY TABLE $t")===false) throw new RuntimeException('Retirada temporal');

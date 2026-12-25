@@ -78,6 +78,22 @@ namespace EspacioSutil\Mobile {
     expect(SharedTrial::reservation(7)===$change,'unrelated purchase cannot bind');
     SharedTrial::settle(7,$current,'replacement',true,'semester');
     expect((SharedTrial::reservation(7)['pending_hash']??null)==='replacement','deferred purchase bound before activation');
+    $bound=SharedTrial::reservation(7);
+    $active=['id'=>'active-id','reference_hash'=>'replacement','state'=>'active']+$current;
+    $catalog=[['provider'=>'google','product_id'=>'year','base_plan_id'=>'yearly']];
+    $now=time();
+    expect(Membership::scheduledChange($bound,[$active],$catalog,$now)===
+        ['subscription_id'=>'active-id','product_id'=>'year'],'only public change details on linked purchase');
+    foreach ([null,$change,['awaiting_link'=>true]+$bound,['pending_hash'=>'unrelated']+$bound,
+        ['previous_hash'=>'replacement']+$bound,['offer_id'=>'trial']+$bound,['expires'=>$now]+$bound,
+        ['base_plan_id'=>'other']+$bound,['provider'=>'apple']+$bound] as $invalid) {
+        expect(Membership::scheduledChange($invalid,[$active],$catalog,$now)===null,'unconfirmed change is not scheduled');
+    }
+    foreach ([[],[$active,$active],[['state'=>'pending']+$active],[['auto_renew'=>true]+$active],
+        [['expires_at'=>$now]+$active],[['product_id'=>'year']+$active],[['provider'=>'apple']+$active]] as $rows) {
+        expect(Membership::scheduledChange($bound,$rows,$catalog,$now)===null,'ambiguous or finished change');
+    }
+    expect(Membership::scheduledChange($bound,[$active],[],$now)===null,'missing target catalog');
     SharedTrial::settle(7,$target,'other',true);
     SharedTrial::settle(7,['base_plan_id'=>'other']+$target,'replacement',false);
     SharedTrial::settle(7,['linked_reference'=>'wrong']+$target,'replacement',false);
