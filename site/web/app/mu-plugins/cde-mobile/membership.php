@@ -64,7 +64,9 @@ final class Membership
             return is_string($address) && preg_match('/^cde-[a-f0-9]{12}@example\.invalid$/D', $address) === 1
                 && (get_userdata($user)->user_email ?? '') === $address;
         }
-        return $provider === 'google' && ($config[$provider]['sales_enabled'] ?? false) === true;
+        // Never infer sales permission from verification or notification credentials.
+        return in_array($provider, ['google', 'apple'], true)
+            && ($config[$provider]['sales_enabled'] ?? false) === true;
     }
     private static function configured(string $provider, bool $notification): bool
     {
@@ -444,7 +446,7 @@ final class Membership
             if ($body['provider'] === 'apple') {
                 $installation = $body['app_transaction_id'] ?? '';
                 if (!preg_match('/^[a-zA-Z0-9._-]{1,128}$/D', $installation) || ($body['base_plan_id'] ?? null) !== '') {
-                    return self::error('update_required', 'Comprueba la instalación de TestFlight.', 409);
+                    return self::error('update_required', 'Apple no ha podido confirmar esta instalación. Actualiza la aplicación y vuelve a intentarlo.', 409);
                 }
                 if (!$found['trial']['eligible']) {
                     $signed = self::verify('apple', $installation, 'exclude_intro', ['product_id' => $found['product_id']]);
