@@ -160,6 +160,43 @@ foreach (['rechazo','aplazado'] as $outcome) {
         expectMatrix(!$state['purchase_in_progress']&&!$state['review_required'],'Cierra el cambio tras pago pendiente');
     }
 }
+// A2: the old annual receipt is restored after requesting a monthly replacement,
+// but no new receipt or cancellation has arrived. Never infer a purchase from the intent.
+foreach (['renovado','caducado'] as $outcome) {
+    $id=matrixUser();
+    espaciosutil_pmpro_mark_trial_used($id);
+    $annual=matrixRow($id,'google','cde_anual');
+    requireMatrix(!is_wp_error(matrixPersist($id,$annual)),'Anual original '.$outcome);
+    $before=matrixAccess($id,13,'Anual antes de A2 '.$outcome);
+    $request=matrixIntent('google','cde_mensual')+['subscription_id'=>$before['change_subscription_id'],
+        'previous_reference'=>$annual['reference']];
+    $auth=Membership::intent($id,$request);
+    requireMatrix(!is_wp_error($auth) && $auth['trial_days']===0,'Solicitud sin segunda prueba');
+    $intent=SharedTrial::reservation($id);
+    requireMatrix($intent && !isset($intent['pending_hash']),'Sin recibo del cambio');
+    requireMatrix(!is_wp_error(matrixPersist($id,$annual)),'Restauración del anual');
+    $state=matrixAccess($id,13,'Restauración en espera '.$outcome);
+    $again=Membership::intent($id,$request);
+    expectMatrix($state['purchase_in_progress'] && !$state['purchase_available'] && !$state['change_subscription_id']
+        && is_wp_error($again) && $again->get_error_code()==='purchase_in_progress'
+        && SharedTrial::reservation($id)===$intent,'Restaurar el origen no da por hecho el cambio ni permite duplicarlo');
+    $renew=$outcome==='renovado';
+    $snapshot=['expires_at'=>$renew ? $annual['expires_at']+1800 : time()-1,
+        'status'=>$renew ? 'active' : 'expired','auto_renew'=>$renew]+$annual;
+    requireMatrix(!is_wp_error(matrixPersist($id,$snapshot)),'Fin de periodo '.$outcome);
+    $state=matrixAccess($id,$renew?13:0,'Resultado anual '.$outcome);
+    expectMatrix($state['purchase_in_progress'] && !$state['purchase_available'] && !$state['change_subscription_id']
+        && SharedTrial::reservation($id)===$intent && count($state['subscriptions'])===1
+        && $state['subscriptions'][0]['product_id']==='cde_anual','Sin alta mensual inferida '.$outcome);
+    // Simulate the deadline only on the synthetic user in the temporary usermeta table.
+    $intent['expires']=time()-1;
+    requireMatrix((bool)update_user_meta($id,'cde_purchase_intent',$intent),'Fin simulado de la reserva');
+    $state=matrixAccess($id,$renew?13:0,'Tras el plazo de reserva '.$outcome);
+    expectMatrix(!$state['purchase_in_progress'] && $state['purchase_available']===!$renew
+        && (bool)$state['change_subscription_id']===$renew && SharedTrial::used($id)
+        && !array_filter($state['products'],fn($c)=>($c['trial']['eligible']??true)!==false),
+        'El fin de la reserva no concede acceso ni una segunda prueba '.$outcome);
+}
 foreach (['extension','otro producto','sin reserva','renovable','otro origen'] as $variant) {
     $id=matrixUser();
     $base=matrixRow($id,'google','cde_mensual',true);
