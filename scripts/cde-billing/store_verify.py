@@ -16,9 +16,22 @@ def timestamp(value):
 def google_snapshot(data, reference, environment, products):
     if ('testPurchase' in data) != (environment == 'sandbox'):
         raise ValueError('environment')
-    items = [x for x in data.get('lineItems', []) if x.get('productId') in products]
+    lines = data.get('lineItems', [])
+    items = [x for x in lines if x.get('productId') in products]
+    state = data.get('subscriptionState')
     # A deferred change can include the future item, which has not been purchased yet.
-    if len(items) > 1:
+    if len(lines) > 1 and state == 'SUBSCRIPTION_STATE_EXPIRED':
+        # A replaced subscription can retain both historical periods. Only a
+        # uniquely latest owned line can describe the final, expired plan.
+        owned = [line for line in lines if line.get('latestSuccessfulOrderId')]
+        now = int(time.time())
+        periods = [(timestamp(line.get('expiryTime')), line) for line in owned]
+        if not periods or any(end <= 0 or end > now or line.get('productId') not in products
+                              for end, line in periods):
+            raise ValueError('product')
+        last = max(end for end, _ in periods)
+        items = [line for end, line in periods if end == last]
+    elif len(items) > 1:
         items = [x for x in items if x.get('latestSuccessfulOrderId') and timestamp(x.get('expiryTime')) > int(time.time())]
     if len(items) != 1:
         raise ValueError('product')
@@ -30,7 +43,6 @@ def google_snapshot(data, reference, environment, products):
     offer = item.get('offerDetails', {}).get('offerId', '')
     if not isinstance(offer, str) or (offer and offer != configured.get('trial_offer_id')):
         raise ValueError('offer')
-    state = data.get('subscriptionState')
     status = {'SUBSCRIPTION_STATE_ACTIVE': 'active', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD': 'grace',
               'SUBSCRIPTION_STATE_CANCELED': 'cancelled', 'SUBSCRIPTION_STATE_EXPIRED': 'expired',
               'SUBSCRIPTION_STATE_ON_HOLD': 'hold', 'SUBSCRIPTION_STATE_PAUSED': 'paused',

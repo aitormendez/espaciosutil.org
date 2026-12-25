@@ -36,6 +36,51 @@ class GoogleSnapshots(unittest.TestCase):
     def test_pending_without_expiry_is_not_fabricated(self):
         d=copy.deepcopy(BASE);d['subscriptionState']='SUBSCRIPTION_STATE_PENDING';d['lineItems'][0].pop('expiryTime')
         self.assertEqual(google_snapshot(d,'token','sandbox',PRODUCTS)['expires_at'],0)
+class ExpiredReplacement(unittest.TestCase):
+    def setUp(self):
+        self.products = {**PRODUCTS, 'synthetic.year': {'level_id': 13, 'base_plan_id': 'year'}}
+        self.data = copy.deepcopy(BASE)
+        self.data['subscriptionState'] = 'SUBSCRIPTION_STATE_EXPIRED'
+        self.data['linkedPurchaseToken'] = 'old'
+        self.old = self.data['lineItems'][0]
+        self.old['expiryTime'] = '2020-01-01T10:00:00Z'
+        self.last = dict(self.old, productId='synthetic.year', expiryTime='2020-01-01T10:30:00Z',
+                         offerDetails={'basePlanId': 'year'}, latestSuccessfulOrderId='second',
+                         autoRenewingPlan={'autoRenewEnabled':False})
+        self.data['lineItems'].append(self.last)
+
+    def snapshot(self):
+        return google_snapshot(self.data,'replacement','sandbox',self.products)
+
+    def test_expired_replacement_in_either_order(self):
+        for _ in range(2):
+            self.data['lineItems'].reverse()
+            result = self.snapshot()
+            self.assertEqual((result['product_id'], result['status'], result['linked_reference']),
+                             ('synthetic.year','expired','old'))
+            self.assertFalse(result['trial_used'] or result['auto_renew'])
+            self.assertLess(result['expires_at'], time.time())
+
+    def test_unpurchased_line_cannot_become_destination(self):
+        self.last.pop('latestSuccessfulOrderId')
+        self.last.pop('expiryTime')
+        self.assertEqual(self.snapshot()['product_id'],'synthetic.month')
+        self.old.pop('latestSuccessfulOrderId')
+        with self.assertRaises(ValueError): self.snapshot()
+
+    def test_tied_missing_future_or_unrecognized_periods_are_rejected(self):
+        for change in ({'expiryTime':self.old['expiryTime']},{'expiryTime':None},
+                       {'expiryTime':'2099-01-01T00:00:00Z'}, {'productId':'unknown'},
+                       {'offerDetails':{'basePlanId':'other'}}):
+            with self.subTest(change=change):
+                self.data['lineItems']=[self.old,dict(self.last,**change)]
+                with self.assertRaises(ValueError): self.snapshot()
+
+    def test_expired_lines_never_imply_a_current_entitlement(self):
+        for state in ('ACTIVE','IN_GRACE_PERIOD','PENDING','ON_HOLD','PAUSED','CANCELED'):
+            self.data['subscriptionState']='SUBSCRIPTION_STATE_'+state
+            with self.assertRaises(ValueError): self.snapshot()
+
 class SharedTrialSnapshots(unittest.TestCase):
     def snapshot(self, state='ACTIVE', started=True, offer='prueba-7-dias'):
         d=copy.deepcopy(BASE)
