@@ -9,6 +9,8 @@ require_once __DIR__ . '/shared-trial.php';
 /** Derechos de tienda separados de facturación PMPro/Stripe. */
 final class Membership
 {
+    private static array $userLocks = [];
+    private static array $synchronizing = [];
     public static function error(string $code, string $message, int $status = 422): \WP_Error
     {
         return new \WP_Error($code, $message, ['status' => $status]);
@@ -144,9 +146,16 @@ final class Membership
         if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,5)', $lock)) !== 1) {
             return self::error('storage_busy', 'Inténtalo de nuevo en unos segundos.', 503);
         }
+        $held = self::$userLocks[$key] ?? false;
+        if (str_starts_with($key, 'user:')) {
+            self::$userLocks[$key] = true;
+        }
         try {
             return $action();
         } finally {
+            if (!$held) {
+                unset(self::$userLocks[$key]);
+            }
             $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
         }
     }
@@ -182,11 +191,52 @@ final class Membership
             throw new \RuntimeException('Membresías no disponibles');
         }return $rows ?: [];
     }
+    // Never infer access from the reservation. It only identifies a receipt
+    // already verified by Google that is changing product at this boundary.
+    private static function transitionEnd(int $user, array &$rows, int $now): ?int
+    {
+        foreach ($rows as $row) {
+            $end = (int) $row['expires_at'];
+            if ($row['provider'] !== 'google' || $row['state'] !== 'active' || $row['auto_renew']
+                || $end > $now || $end <= $now - 300) {
+                continue;
+            }
+            $intent = SharedTrial::reservation($user);
+            if (($intent['provider'] ?? '') === 'google' && !empty($intent['previous_hash'])
+                && ($intent['pending_hash'] ?? '') === $row['reference_hash']
+                && $intent['product_id'] !== $row['product_id']) {
+                return $end;
+            }
+            // A concurrent commit can remove the reservation between the two reads.
+            if (!isset(self::$userLocks['user:' . $user])) {
+                $rows = self::rows($user);
+            }
+        }
+        return null;
+    }
+    public static function synchronizing(int $user): bool
+    {
+        return isset(self::$synchronizing[$user]);
+    }
     public static function levels($levels, int $user): array
     {
         $levels = is_array($levels) ? $levels : [];
-        foreach (self::rows($user) as $row) {
-            if (self::grants($row, time()) && !in_array((int) $row['level_id'], array_map('intval', array_column($levels, 'id')), true)) {
+        unset(self::$synchronizing[$user]);
+        $rows = self::rows($user);
+        $now = time();
+        $deadline = microtime(true) + 12;
+        while (($end = self::transitionEnd($user, $rows, $now)) !== null) {
+            // A notification must be able to acquire the account lock and commit.
+            if (isset(self::$userLocks['user:' . $user]) || microtime(true) >= min($deadline, $end + 12)) {
+                self::$synchronizing[$user] = true;
+                break;
+            }
+            usleep(500000);
+            $rows = self::rows($user);
+            $now = time();
+        }
+        foreach ($rows as $row) {
+            if (self::grants($row, $now) && !in_array((int) $row['level_id'], array_map('intval', array_column($levels, 'id')), true)) {
                 $level = pmpro_getLevel((int) $row['level_id']);
                 if (!$level) {
                     continue;
@@ -269,6 +319,20 @@ final class Membership
         if (!self::ready()) {
             return self::error('membership_unavailable', 'No se puede consultar la membresía ahora.', 503);
         }
+        $result = self::readSnapshot($user);
+        if (is_wp_error($result) && $result->get_error_code() === 'plan_change_sync'
+            && !isset(self::$userLocks['user:' . $user])) {
+            // Wait outside the lock and then rebuild the entire snapshot.
+            $permission = Access::member($user);
+            if (is_wp_error($permission) && $permission->get_error_code() === 'plan_change_sync') {
+                return $permission;
+            }
+            return self::readSnapshot($user);
+        }
+        return $result;
+    }
+    private static function readSnapshot(int $user): array|\WP_Error
+    {
         return self::locked('user:' . $user, function () use ($user) {
             $subs = [];
             $native = self::rows($user);
@@ -503,6 +567,13 @@ final class Membership
                             return self::error('purchase_owned', 'No se puede vincular esta compra.', 409);
                         }
                         if ($old) {
+                            // A late snapshot of the old product must not undo an
+                            // already verified switch on the replacement token.
+                            if ($previous && $data['provider'] === 'google' && $old['product_id'] === $data['product_id']
+                                && $previous['product_id'] !== $data['product_id'] && $old['state'] === 'replaced') {
+                                Schema::query('ROLLBACK');
+                                return self::error('stale_purchase', 'Actualiza el estado de tu membresía.', 409);
+                            }
                             Schema::query($wpdb->prepare("UPDATE $table SET state='replaced',auto_renew=0,expires_at=0 WHERE reference_hash=%s", $linked));
                         } elseif ($wpdb->insert($table, ['id' => wp_generate_uuid4(),'user_id' => $user,'provider' => $data['provider'],'environment' => self::environment(),'reference_hash' => $linked,'reference_cipher' => self::crypt($data['linked_reference']),'account_token' => strtolower($data['account_token']),'product_id' => $data['product_id'],'level_id' => (int) self::config()[$data['provider']]['products'][$data['product_id']]['level_id'],'state' => 'replaced','expires_at' => 0,'auto_renew' => 0,'checked_at' => time(),'last_attempt' => time()]) === false) {
                             throw new \RuntimeException('Persistencia de sustitución');

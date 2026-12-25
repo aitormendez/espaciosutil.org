@@ -97,6 +97,12 @@ namespace EspacioSutil\Mobile {
     SharedTrial::reserve(9,'google','year','yearly','',$previous);
     SharedTrial::settle(9,$target,'new',true,'semester');
     expect(SharedTrial::reservation(9)===null,'first notification after transition also settles');
+    SharedTrial::reserve(10,'google','year','yearly','',$previous);
+    $later=time()+90*86400;
+    SharedTrial::settle(10,['expires_at'=>$later]+$current,'deferred',true,'semester');
+    expect(SharedTrial::reservation(10)['expires']===$later+300,'verified replacement survives a long billing period');
+    SharedTrial::settle(10,$target,'deferred',false,'semester');
+    expect(SharedTrial::reservation(10)===null,'long replacement releases on verified target');
     $GLOBALS['meta'][3]['cde_purchase_intent']['expires']=time()-1;
     expect(SharedTrial::reservation(3)===null,'abandoned checkout expires');
     foreach(['active','grace','hold','pending','paused','unknown'] as $state)expect(Membership::blocksPurchase(['state'=>$state,'expires_at'=>1]),'protect '.$state);

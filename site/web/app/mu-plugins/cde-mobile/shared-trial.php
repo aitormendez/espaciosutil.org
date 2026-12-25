@@ -141,6 +141,10 @@ final class SharedTrial
         }
         if (!$target || in_array($data['status'], ['pending','hold','paused'], true)) {
             $intent['pending_hash'] = $hash;
+            if (!$target) {
+                // Only a verified replacement can outlive the 24-hour checkout window.
+                $intent['expires'] = max($intent['expires'], $data['expires_at'] + 300);
+            }
             update_user_meta($user, 'cde_purchase_intent', $intent);
             if (self::reservation($user) !== $intent) {
                 throw new \RuntimeException('No se pudo guardar la operación pendiente');
