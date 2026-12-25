@@ -59,6 +59,12 @@ El cron de staging ejecuta cada cinco minutos desde el directorio `current` la o
 
 Las pruebas CLI de staging se lanzan desde `current`, sin compras nativas preexistentes y bajo el mismo bloqueo de reconciliación. Copiar estos scripts a una carpeta privada fuera de la raíz pública. Ejecutar `wp eval-file "$B/staging-test.php"`, `wp eval-file "$B/stripe-staging-test.php"` y `CDE_MU_TEST="$(realpath web/app/mu-plugins)" wp eval-file "$B/staging-race.php" "$B/staging-race.php"`. Comprobar que no persisten cuentas temporales, pedidos ni filas nativas. La prueba concurrente usa tres procesos independientes y una barrera de arranque.
 
+### Ensayo aislado con suscripciones de prueba ya registradas
+
+Para validar únicamente los candidatos de `membership.php` y `stripe-membership.php` junto a los módulos instalados, preparar en staging un directorio privado que conserve sus rutas relativas en `site/web/app/mu-plugins/cde-mobile/` y las de los tres ensayos PHP anteriores en `scripts/cde-billing/`. Incluir allí el lanzador y usar `bash scripts/cde-billing/staging-isolated.sh`. El proceso crea una copia temporal de los módulos para WP-CLI. Cada conexión usa una tabla temporal con el esquema de las suscripciones y sin filas anteriores. La prueba de concurrencia comparte las reservas de una sola cuenta ficticia mediante los metadatos de WordPress. No se debe ejecutar desde el servidor web ni usar para validar cambios en otros módulos. Comprobar al terminar la limpieza de cuentas, pedidos y contratos de ensayo y la conservación de los registros anteriores.
+
+El ensayo intercepta HTTP y correo y usa datos sintéticos. El permiso de ventas de Apple exige `sales_enabled` explícito, independiente del verificador. La modalidad de ensayo separado sigue exigiendo su cuenta ficticia y `rehearsal_enabled`. La respuesta de Stripe debe confirmar estado y renovación. Ante ausencia o discrepancia, volver a consultar antes de repetir una operación.
+
 ## Ejecución del verificador y notificaciones Google
 
 El verificador debe ejecutarse mediante el lanzador fijo `python-runner`, instalado junto al entorno privado fuera de `web/`. Esto permite conservar la restricción `open_basedir` de PHP-FPM. Los diagnósticos se capturan en memoria; una salida no JSON se trata como fallo y no se devuelve al cliente.

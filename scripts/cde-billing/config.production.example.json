@@ -1,6 +1,7 @@
 {
   "apple": {
     "enabled": false,
+    "sales_enabled": false,
     "environment": "production",
     "bundle_id": "org.espaciosutil.cde",
     "app_apple_id": null,
