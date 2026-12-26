@@ -2,6 +2,8 @@
 
 namespace EspacioSutil\Mobile;
 
+require_once __DIR__ . '/public-lessons.php';
+
 final class API
 {
     public static function register(): void
@@ -13,6 +15,9 @@ final class API
             ['/membership/notifications/apple','POST','appleNotification','AppleNotification'],['/membership/notifications/google','POST','googleNotification','GoogleNotification'],
             ['/auth/register','POST','register','RegistrationStart'],['/auth/register/confirm','POST','registerConfirm','RegistrationConfirm'],
             ['/account/delete','POST','accountDelete','AccountDelete'],
+            ['/public/course','GET','publicCourse',null],
+            ['/public/lessons/(?P<lessonId>[1-9]\d*)','GET','publicLesson',null],
+            ['/public/lessons/search','POST','publicSearch','LessonSearchRequest'],
             ['/support/challenge','GET','supportChallenge',null],['/support','POST','supportPublic','GuestSupportWrite'],['/privacy','GET','publicPrivacy',null],
             ['/account/profile','GET','accountProfile',null],['/account/profile','PUT','accountProfileWrite','ProfileWrite'],
             ['/account/avatar','PUT','accountAvatar','AvatarWrite'],['/account/email','POST','accountEmail','EmailStart'],
@@ -66,6 +71,17 @@ final class API
                 if (is_wp_error($valid)) {
                     return self::response(Access::error('invalid_request', 422));
                 }
+            }
+            if (in_array($action, ['publicCourse', 'publicLesson', 'publicSearch'], true)) {
+                $limit = $action === 'publicSearch' ? 120 : 450;
+                if (!Sessions::limit($action . ':' . ($_SERVER['REMOTE_ADDR'] ?? ''), $limit)) {
+                    return self::response(Access::error('rate_limited', 429));
+                }
+                return self::response(match ($action) {
+                    'publicCourse' => self::catalogue(null, true, true),
+                    'publicLesson' => PublicLessons::lesson((int) $r->get_url_params()['lessonId']),
+                    'publicSearch' => LessonSearch::publicPage($body),
+                });
             }
             if ($action === 'register') {
                 return self::response(Registration::start($body));
@@ -303,7 +319,14 @@ final class API
 
     public static function course(int $user, bool $families = false, bool $tags = false): array
     {
-        $posts = get_posts(['post_type' => 'cde','post_status' => 'publish','posts_per_page' => -1,'orderby' => ['menu_order' => 'ASC','ID' => 'ASC'],'suppress_filters' => false]);
+        return self::catalogue($user, $families, $tags);
+    }
+
+    /** A null user selects the public projection. Never read activity in this branch. */
+    private static function catalogue(?int $user, bool $families, bool $tags): array
+    {
+        $public = $user === null;
+        $posts = get_posts(['post_type' => 'cde','post_status' => 'publish','posts_per_page' => -1,'orderby' => ['menu_order' => 'ASC','ID' => 'ASC'],'suppress_filters' => $public]);
         $terms = get_terms(['taxonomy' => 'serie_cde','hide_empty' => false,'orderby' => 'term_order']);
         if (is_wp_error($terms)) {
             throw new \RuntimeException('Índice no disponible.');
@@ -319,16 +342,19 @@ final class API
             $termMap[$term->term_id] = $term;
         }
         foreach ($posts as $post) {
-            if (Access::lesson($post->ID, $user) === true) {
+            if ($public ? PublicLessons::active($post) : Access::lesson($post->ID, $user) === true) {
                 $allowed[$post->ID] = true;
                 foreach (get_post_ancestors($post) as $p) {
+                    if ($public && (!isset($map[$p]) || (!PublicLessons::heading($map[$p]) && !PublicLessons::active($map[$p])))) {
+                        break;
+                    }
                     if (isset($map[$p])) {
                         $allowed[$p] ??= false;
                     }
                 }
             }
         }
-        $activity = self::activity($user, array_keys(array_filter($allowed)));
+        $activity = $public ? null : self::activity($user, array_keys(array_filter($allowed)));
         foreach ($terms as $term) {
             $nodes['term:' . $term->term_id] = ['id' => 'term:' . $term->term_id,'parent_id' => $term->parent ? 'term:' . $term->parent : null,'kind' => $term->parent ? 'block' : 'series','title' => $term->name,'order' => (int) ($term->term_order ?? $term->term_id),'has_children' => false,'lesson_id' => null,'study_state' => 'unknown'];
         }
@@ -344,7 +370,7 @@ final class API
                     $parent = 'term:' . $assigned[0]->term_id;
                 }
             }
-            $nodes['lesson:' . $id] = ['id' => 'lesson:' . $id,'parent_id' => $parent,'kind' => $open ? 'lesson' : 'container','title' => wp_strip_all_tags(get_the_title($id)),'order' => (int) $post->menu_order,'has_children' => false,'lesson_id' => $open ? $id : null,'study_state' => $open ? $activity['states'][$id] : 'unknown'];
+            $nodes['lesson:' . $id] = ['id' => 'lesson:' . $id,'parent_id' => $parent,'kind' => $open ? 'lesson' : 'container','title' => $public ? PublicLessons::title($post) : wp_strip_all_tags(get_the_title($id)),'order' => (int) $post->menu_order,'has_children' => false,'lesson_id' => $open ? $id : null,'study_state' => $open && !$public ? $activity['states'][$id] : 'unknown'];
         }
         // Eliminar términos vacíos y marcar hijos después de construir el árbol autorizado.
         do {
@@ -364,6 +390,20 @@ final class API
         }
         $items = array_values($nodes);
         usort($items, fn($a, $b) => $a['order'] <=> $b['order'] ?: strcmp($a['id'], $b['id']));
+        if ($public) {
+            $nodes = array_map(static fn($n) => [
+                'id'=>$n['id'], 'parent_id'=>$n['parent_id'], 'kind'=>$n['kind'], 'title'=>$n['title'],
+                'order'=>$n['order'], 'has_children'=>$n['has_children'], 'lesson_id'=>$n['lesson_id'],
+            ], $items);
+            $data = ['nodes'=>$nodes];
+            if ($groups = MobileFamilies::course($nodes, null)) {
+                $data['series_groups'] = $groups['series_groups'];
+            }
+            if (($topics = self::topicTags($nodes)) !== null) {
+                $data['topic_tags'] = $topics;
+            }
+            return ['revision'=>hash('sha256', wp_json_encode($data))] + $data;
+        }
         $continue = $activity['continue'];
         $extra = $families ? MobileFamilies::course($items, $continue) : null;
         if ($tags && ($topics = self::topicTags($items)) !== null) {

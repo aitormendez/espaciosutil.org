@@ -21,6 +21,9 @@ class SearchRequest extends Request
 
 function rest_validate_value_from_schema($body, $schema, $key)
 {
+    if (isset($schema['properties']['operation_id'])) {
+        return !array_diff($schema['required'], array_keys($body)) ? true : new WP_Error('invalid');
+    }
     check($schema['required'] === ['query', 'page'], 'Esquema de búsqueda');
     return isset($body['query'], $body['page']) && is_string($body['query'])
         && mb_strlen($body['query']) >= $schema['properties']['query']['minLength']

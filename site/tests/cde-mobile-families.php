@@ -57,7 +57,10 @@ class TestSchema {
     public static function ready() { return true; }
     public static function table($key) { return 'revisions'; }
 }
-class TestSessions { public static function user($token) { return 1; } }
+class TestSessions {
+    public static function user($token) { return 1; }
+    public static function limit($key, $max) { return $GLOBALS['allowRead'] ?? true; }
+}
 class TestProgress {
     public static function completion($user, $id) { return ['viewed'=>false, 'revision'=>0, 'updated_at'=>null]; }
 }

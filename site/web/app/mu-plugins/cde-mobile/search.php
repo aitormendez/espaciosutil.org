@@ -50,14 +50,19 @@ final class LessonSearch
         return implode(' ', $parts);
     }
 
-    private static function snippet(object $post, array $missing, string $phrase): ?string
+    private static function studyText(object $post): string
     {
         $parser = new Study();
         $parts = [];
         foreach ([get_post_meta($post->ID, 'rich_excerpt', true), $post->post_excerpt, $post->post_content] as $html) {
             $parts[] = self::text($parser->document((string) $html));
         }
-        $plain = trim(preg_replace('/\s+/u', ' ', implode(' ', $parts)));
+        return implode(' ', $parts);
+    }
+
+    private static function snippet(string $text, array $missing, string $phrase): ?string
+    {
+        $plain = trim(preg_replace('/\s+/u', ' ', $text));
         $plain = strtr($plain, ["n\u{0303}"=>'ñ', "N\u{0303}"=>'Ñ']);
         $plain = str_replace(["\u{0301}", "\u{0308}"], '', $plain);
         $folded = self::fold($plain);
@@ -92,6 +97,17 @@ final class LessonSearch
     // La sesión y la membresía ya se han validado en API::dispatch.
     public static function read(int $user, array $body): array|\WP_Error
     {
+        return self::page($user, $body);
+    }
+
+    public static function publicPage(array $body): array|\WP_Error
+    {
+        return self::page(null, $body);
+    }
+
+    private static function page(?int $user, array $body): array|\WP_Error
+    {
+        $public = $user === null;
         $phrase = self::words($body['query']);
         $terms = array_unique(array_filter(explode(' ', $phrase),
             static fn($term) => mb_strlen($term) >= 2 && !in_array($term, self::STOP, true)));
@@ -100,17 +116,21 @@ final class LessonSearch
         }
         $posts = get_posts([
             'post_type'=>'cde', 'post_status'=>'publish', 'posts_per_page'=>-1,
-            'orderby'=>['menu_order'=>'ASC', 'ID'=>'ASC'], 'suppress_filters'=>false,
+            'orderby'=>['menu_order'=>'ASC', 'ID'=>'ASC'], 'suppress_filters'=>$public,
         ]);
         $results = [];
         foreach ($posts as $post) {
             $id = (int) $post->ID;
-            if (Access::lesson($id, $user, false) !== true) {
+            if ($public ? !PublicLessons::active($post) : Access::lesson($id, $user, false) !== true) {
                 continue;
             }
-            $title = self::words(html_entity_decode(wp_strip_all_tags(get_the_title($id)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $title = self::words($public ? PublicLessons::title($post) : html_entity_decode(wp_strip_all_tags(get_the_title($id)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
             $missing = array_filter($terms, static fn($term) => self::position($title, $term) === false);
-            $snippet = $missing ? self::snippet($post, $missing, $phrase) : null;
+            $snippet = null;
+            if ($missing) {
+                $text = $public ? PublicLessons::indexableText($id) : self::studyText($post);
+                $snippet = $text === null ? null : self::snippet($text, $missing, $phrase);
+            }
             if ($missing && $snippet === null) {
                 continue;
             }
