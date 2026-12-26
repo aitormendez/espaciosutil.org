@@ -81,12 +81,18 @@ function matrixPersist(int $user,array $row) {
     return Membership::persist($user,$row);
 }
 function matrixAccess(int $id,int $expected,string $label): array {
-    global $lesson;
+    global $lesson,$start,$next;
     $state=Membership::read($id);
     requireMatrix(!is_wp_error($state),'No se pudo leer '.$label);
     $active=array_values(array_filter([11,12,13],static fn($level)=>pmpro_hasMembershipLevel($level,$id)));
     expectMatrix($active===($expected?[$expected]:[]) && $state['access']===($expected>0)
         && (Access::lesson($lesson,$id)===true)===($expected>0),$label.' nivel, API y lección');
+    if (getenv('CDE_MATRIX_CONTRACT')==='1') {
+        requireMatrix($id>$start && $id<=$next,'Solo respuestas de cuentas sintéticas');
+        $sample=$state;
+        $sample['account_token']='22222222-2222-4222-8222-222222222222';
+        echo 'CDE_MATRIX_STATE '.wp_json_encode($sample)."\n";
+    }
     return $state;
 }
 function matrixIntent(string $p,string $product): array {
@@ -122,6 +128,8 @@ foreach ($stores as $p) foreach ([false,true] as $trial) foreach ($plans as $fro
         }
         $waiting=matrixAccess($id,$level,$case.' espera');
         expectMatrix($waiting['purchase_in_progress']&&!$waiting['purchase_available'],$case.' bloqueo');
+        expectMatrix($waiting['scheduled_change']===['subscription_id'=>$waiting['subscriptions'][0]['id'],
+            'product_id'=>$to],$case.' destino previsto durante la espera');
         expectMatrix(!is_wp_error(matrixPersist($id,$bridge)) && is_wp_error(matrixPersist($id,$first)),
             $case.' repetición del puente y origen sustituido');
     } else {
@@ -129,6 +137,7 @@ foreach ($stores as $p) foreach ([false,true] as $trial) foreach ($plans as $fro
     }
     requireMatrix(!is_wp_error(matrixPersist($id,$target)) && !is_wp_error(matrixPersist($id,$target)),'Destino '.$case);
     $state=matrixAccess($id,$endLevel,$case.' destino');
+    expectMatrix(array_key_exists('scheduled_change',$state) && $state['scheduled_change']===null,$case.' sin previsión tras el cambio');
     expectMatrix(!$state['review_required']&&!$state['purchase_in_progress']&&!$state['purchase_available']
         && SharedTrial::used($id)===$trial && count(array_filter(Membership::rows($id),fn($r)=>Membership::grants($r,time())))===1,$case.' sin duplicar');
     $directions++;
