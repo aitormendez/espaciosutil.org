@@ -253,6 +253,66 @@ foreach ($channels as $from) foreach ($channels as $to) {
             && Access::member($id)!==true,$case.' segunda prueba denegada');
     }
 }
+// A4. New monthly checkout after a cancelled annual has expired. Use synthetic accounts only.
+foreach (['not_started','user_cancelled','unknown','pending','confirmed'] as $outcome) {
+    $account=matrixUser();
+    $label='A4 alta mensual tras anual '.$outcome;
+    espaciosutil_pmpro_mark_trial_used($account);
+    $annual=['status'=>'cancelled','auto_renew'=>false]+matrixRow($account,'google','cde_anual');
+    requireMatrix(!is_wp_error(matrixPersist($account,$annual)),$label.' anual cancelado');
+    $current=matrixAccess($account,13,$label.' anual vigente');
+    $request=matrixIntent('google','cde_mensual');
+    $blocked=Membership::intent($account,$request);
+    expectMatrix(!$current['purchase_available'] && !$current['change_subscription_id'] && is_wp_error($blocked)
+        && !SharedTrial::reservation($account),$label.' sin alta antes del vencimiento');
+    $expired=['status'=>'expired','expires_at'=>time()-1]+$annual;
+    requireMatrix(!is_wp_error(matrixPersist($account,$expired)),$label.' caducidad');
+    $ended=matrixAccess($account,0,$label.' anual vencido');
+    $auth=Membership::intent($account,$request);
+    requireMatrix($ended['purchase_available'] && !is_wp_error($auth) && $auth['trial_days']===0
+        && $auth['offer_id']==='',$label.' nueva alta sin oferta');
+    $intent=SharedTrial::reservation($account);
+    $cancel=['intent_id'=>$auth['intent_id']];
+    requireMatrix(!is_wp_error(matrixPersist($account,$expired)),$label.' recibo del anual repetido');
+    $unknown=SharedTrial::cancel($account,$cancel+['reason'=>'unknown']);
+    $again=Membership::intent($account,$request);
+    expectMatrix(is_wp_error($unknown) && is_wp_error($again) && $again->get_error_code()==='purchase_in_progress'
+        && SharedTrial::reservation($account)===$intent,$label.' error genérico y recibo antiguo no liberan');
+    $waiting=matrixAccess($account,0,$label.' alta sin confirmar');
+    expectMatrix(!$waiting['purchase_available'] && $waiting['purchase_in_progress']
+        && count($waiting['subscriptions'])===1 && !$waiting['review_required'],$label.' sin acceso anticipado');
+    if ($outcome==='unknown') {
+        $intent['expires']=time()-1;
+        requireMatrix((bool)update_user_meta($account,'cde_purchase_intent',$intent),$label.' plazo simulado');
+    } elseif ($outcome==='pending' || $outcome==='confirmed') {
+        $receipt=matrixRow($account,'google','cde_mensual');
+        $pending=['status'=>'pending','expires_at'=>0,'auto_renew'=>false]+$receipt;
+        requireMatrix(!is_wp_error(matrixPersist($account,$pending)),$label.' pendiente');
+        foreach (['not_started','user_cancelled'] as $reason) {
+            $late=SharedTrial::cancel($account,$cancel+['reason'=>$reason]);
+            expectMatrix(is_wp_error($late) && !empty(SharedTrial::reservation($account)['pending_hash']),
+                $label.' cancelación tardía ignorada '.$reason);
+        }
+        $final=$outcome==='confirmed'?$receipt:['status'=>'expired']+$pending;
+        requireMatrix(!is_wp_error(matrixPersist($account,$final)),$label.' resolución');
+    } else {
+        $release=SharedTrial::cancel($account,$cancel+['reason'=>$outcome]);
+        expectMatrix(!is_wp_error($release) && $release['released'],$label.' cierre explícito');
+    }
+    $paid=$outcome==='confirmed';
+    $end=matrixAccess($account,$paid?11:0,$label.' acceso final');
+    expectMatrix(!$end['purchase_in_progress'] && $end['purchase_available']===!$paid && !$end['review_required']
+        && SharedTrial::used($account) && !SharedTrial::reservation($account)
+        && !array_filter($end['products'],fn($c)=>($c['trial']['eligible']??true)!==false),
+        $label.' sin reserva ni nueva prueba');
+    if (!$paid) {
+        $second=Membership::intent($account,$request);
+        requireMatrix(!is_wp_error($second) && $second['intent_id']!==$auth['intent_id'],$label.' nuevo intento');
+        $late=SharedTrial::cancel($account,$cancel+['reason'=>'user_cancelled']);
+        expectMatrix(is_wp_error($late) && SharedTrial::reservation($account)['intent_id']===$second['intent_id'],
+            $label.' aviso tardío no cancela la nueva reserva');
+    }
+}
 // A4. A delayed initial payment must not grant access or consume a trial before approval.
 foreach ([true,false] as $eligible) foreach (['active','expired'] as $outcome) {
     $account=matrixUser();
