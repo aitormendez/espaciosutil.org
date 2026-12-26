@@ -253,6 +253,40 @@ foreach ($channels as $from) foreach ($channels as $to) {
             && Access::member($id)!==true,$case.' segunda prueba denegada');
     }
 }
+// A5. The app closes after confirmation, before or after WordPress saves the receipt.
+foreach ($stores as $provider) foreach ($plans as $product=>$level) {
+    $account=matrixUser();
+    $label="A5 $provider $product";
+    $receipt=matrixRow($account,$provider,$product,true);
+    $request=['offer_id'=>$receipt['offer_id']]+matrixIntent($provider,$product);
+    $auth=Membership::intent($account,$request);
+    requireMatrix(!is_wp_error($auth) && $auth['trial_days']===7,$label.' oferta inicial');
+    $waiting=matrixAccess($account,0,$label.' pendiente de recibo');
+    $again=Membership::intent($account,$request);
+    expectMatrix($waiting['purchase_in_progress'] && !$waiting['purchase_available'] && !SharedTrial::used($account)
+        && is_wp_error($again) && $again->get_error_code()==='purchase_in_progress',$label.' sin segunda alta');
+    $saved=matrixPersist($account,$receipt);
+    requireMatrix(!is_wp_error($saved) && $saved['verified'] && $saved['finishable'],$label.' verificación inicial');
+    $original=matrixAccess($account,$level,$label.' primera confirmación');
+    // Read from storage as a new session would, without the original intent.
+    wp_cache_delete($account,'user_meta');
+    $duplicate=matrixPersist($account,$receipt);
+    $restored=matrixAccess($account,$level,$label.' repetición tras volver a entrar');
+    expectMatrix(!is_wp_error($duplicate) && $duplicate['verified'] && $duplicate['finishable']
+        && count($restored['subscriptions'])===1 && $restored['subscriptions']===$original['subscriptions']
+        && !$restored['purchase_available'] && !$restored['purchase_in_progress'] && !$restored['review_required']
+        && SharedTrial::used($account) && !espaciosutil_pmpro_user_is_eligible_for_trial($account,$level)
+        && !array_filter($restored['products'],fn($c)=>($c['trial']['eligible']??true)!==false),
+        $label.' mismo plan, vigencia y prueba consumida');
+    $other=matrixUser();
+    $token=Membership::accountToken($other);
+    expectMatrix(!Membership::validate($receipt,$provider,$token,$config[$provider]['products']),$label.' titular distinto');
+    $rejected=matrixPersist($other,['account_token'=>$token]+$receipt);
+    $otherState=matrixAccess($other,0,$label.' cuenta ajena sin acceso');
+    expectMatrix(is_wp_error($rejected) && $rejected->get_error_code()==='purchase_owned'
+        && !$otherState['subscriptions'] && !SharedTrial::used($other),$label.' no transferible');
+    matrixAccess($account,$level,$label.' conserva el acceso del titular');
+}
 // A4. A recoverable failure must keep the original contract and block competing sales.
 foreach ($stores as $provider) {
     $account=matrixUser();
