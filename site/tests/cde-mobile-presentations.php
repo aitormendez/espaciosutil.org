@@ -8,6 +8,7 @@ use EspacioSutil\Presentations\Package;
 use EspacioSutil\Presentations\Service;
 
 require_once __DIR__ . '/fixtures/wp-error.php';
+require_once __DIR__ . '/fixtures/mobile-student.php';
 function add_action(...$args) {}
 function add_filter($name, $fn, ...$args)
 {

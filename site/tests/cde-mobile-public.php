@@ -6,6 +6,9 @@ ob_start();
 require __DIR__ . '/cde-mobile-search.php';
 ob_end_clean();
 $count = 0;
+if (class_exists(\EspacioSutil\Mobile\StoreReview::class)) {
+    check(!array_intersect(['publicCourse','publicLesson','publicSearch'], \EspacioSutil\Mobile\StoreReview::ACTIONS), 'el catálogo no se registra en la API de revisión');
+}
 function wp_parse_url($url) { return parse_url($url); }
 function home_url($path) { return "https://example.invalid" . $path; }
 function strip_shortcodes($s) { return preg_replace('/\[[^\]]+\]/', '', $s); }

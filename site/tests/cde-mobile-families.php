@@ -6,6 +6,7 @@ declare(strict_types=1);
 use EspacioSutil\Mobile\API;
 
 require_once __DIR__ . '/fixtures/wp-error.php';
+require_once __DIR__ . '/fixtures/mobile-student.php';
 const ARRAY_A = 'ARRAY_A';
 function add_action(...$a) {}
 function add_filter(...$a) {}
