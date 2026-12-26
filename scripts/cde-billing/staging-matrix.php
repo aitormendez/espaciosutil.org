@@ -253,6 +253,50 @@ foreach ($channels as $from) foreach ($channels as $to) {
             && Access::member($id)!==true,$case.' segunda prueba denegada');
     }
 }
+// A4. A recoverable failure must keep the original contract and block competing sales.
+foreach ($stores as $provider) {
+    $account=matrixUser();
+    espaciosutil_pmpro_mark_trial_used($account);
+    $annual=matrixRow($account,$provider,'cde_anual');
+    requireMatrix(!is_wp_error(matrixPersist($account,$annual)),'Anual A4 '.$provider);
+    $before=matrixAccess($account,13,'Anual antes del impago '.$provider);
+    $original=$before['subscriptions'][0]['id'];
+    foreach (['grace','hold'] as $problem) {
+        $label="A4 $provider $problem";
+        $snapshot=['status'=>$problem,'expires_at'=>$problem==='grace'?time()+300:time()-1,
+            'auto_renew'=>$problem==='grace']+$annual;
+        $result=matrixPersist($account,$snapshot);
+        requireMatrix(!is_wp_error($result) && !is_wp_error(matrixPersist($account,$snapshot)),$label.' duplicado');
+        expectMatrix($result['verified'] && $result['finishable']===($problem==='grace'),$label.' finalización');
+        $state=matrixAccess($account,$problem==='grace'?13:0,$label);
+        expectMatrix(count($state['subscriptions'])===1 && $state['subscriptions'][0]['id']===$original
+            && $state['subscriptions'][0]['status']===$problem && !$state['purchase_available']
+            && !$state['change_subscription_id'] && !$state['purchase_in_progress'] && !$state['review_required'],
+            $label.' un solo contrato sin nueva compra');
+        foreach ($stores as $otherStore) {
+            $dup=Membership::intent($account,matrixIntent($otherStore,'cde_mensual'));
+            expectMatrix(is_wp_error($dup) && $dup->get_error_code()==='already_subscribed',$label.' bloqueo '.$otherStore);
+        }
+        wp_set_current_user($account);
+        expectMatrix(!SharedTrial::webCheck(true,pmpro_getLevel(12),true) && !SharedTrial::reservation($account),
+            $label.' bloqueo web sin reservar');
+        wp_set_current_user(0);
+    }
+    matrixWeb($account,true);
+    matrixAccess($account,11,'A4 suspensión con acceso web independiente '.$provider);
+    matrixWeb($account,false);
+    matrixAccess($account,0,'A4 finalizado solo el permiso web '.$provider);
+    $recovery=['expires_at'=>time()+3600]+$annual;
+    requireMatrix(!is_wp_error(matrixPersist($account,$recovery)) && !is_wp_error(matrixPersist($account,$recovery)),
+        'A4 confirmación duplicada de recuperación '.$provider);
+    $after=matrixAccess($account,13,'A4 recuperación '.$provider);
+    expectMatrix(count($after['subscriptions'])===1 && $after['subscriptions'][0]['id']===$original
+        && $after['subscriptions'][0]['status']==='active' && $after['subscriptions'][0]['auto_renew']
+        && strtotime($after['subscriptions'][0]['expires_at'])>$annual['expires_at']
+        && !$after['purchase_available'] && !$after['purchase_in_progress'] && SharedTrial::used($account)
+        && !array_filter($after['products'],fn($c)=>($c['trial']['eligible']??true)!==false),
+        'A4 recuperación sin duplicar la suscripción ni repetir la prueba '.$provider);
+}
 foreach ($stores as $p) {
     $id=matrixUser();
     $base=matrixRow($id,$p);
