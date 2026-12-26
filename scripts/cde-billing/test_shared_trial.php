@@ -65,6 +65,19 @@ namespace EspacioSutil\Mobile {
     expect(SharedTrial::reservation(2)===$next,'historical restore keeps current reservation');
     SharedTrial::settle(2,['status'=>'pending']+$purchase,'pending',true);
     expect(is_wp_error(SharedTrial::cancel(2,['reason'=>'user_cancelled','intent_id'=>$next['intent_id']])),'pending payment protected');
+    expect(is_wp_error(SharedTrial::cancel(2,['reason'=>'payment_declined','intent_id'=>$next['intent_id']])),'decline cannot clear pending payment');
+    foreach (['apple','web','google'] as $index=>$provider) {
+        $uid=81+$index;
+        $reserved=SharedTrial::reserve($uid,$provider,'month','monthly','',$provider==='google'?'previous':'');
+        expect(is_wp_error(SharedTrial::cancel($uid,['reason'=>'payment_declined','intent_id'=>$reserved['intent_id']]))
+            && SharedTrial::reservation($uid)===$reserved,'decline excludes other stores and plan changes');
+    }
+    $initial=SharedTrial::reserve(84,'google','month','monthly','prueba-7-dias');
+    $decline=['reason'=>'payment_declined','intent_id'=>$initial['intent_id']];
+    expect(is_wp_error(SharedTrial::cancel(1,$decline)),'decline cannot release another account');
+    expect(SharedTrial::cancel(84,$decline)['released']&&!SharedTrial::used(84),'decline keeps unused trial');
+    $retry=SharedTrial::reserve(84,'google','month','monthly','prueba-7-dias');
+    expect(is_wp_error(SharedTrial::cancel(84,$decline))&&SharedTrial::reservation(84)===$retry,'late decline cannot clear new intent');
     SharedTrial::settle(2,$purchase,'pending',false);
     expect(SharedTrial::reservation(2)===null,'confirmed payment releases reservation');
     // Google first returns the current product under the replacement token.

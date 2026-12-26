@@ -99,10 +99,13 @@ final class SharedTrial
     {
         return Membership::locked('user:' . $user, function () use ($user, $body) {
             $intent = self::reservation($user);
+            $reason = $body['reason'] ?? '';
+            $declined = $reason === 'payment_declined' && ($intent['provider'] ?? '') === 'google'
+                && ($intent['previous_hash'] ?? null) === '';
             if (!$intent || !in_array($intent['provider'], ['apple','google'], true)
                 || empty($intent['intent_id']) || $intent['intent_id'] !== ($body['intent_id'] ?? null)
-                || !in_array($body['reason'] ?? '', ['not_started','user_cancelled'], true)
-                || !empty($intent['pending_hash'])) {
+                || (!$declined && !in_array($reason, ['not_started','user_cancelled'], true))
+                || !empty($intent['pending_hash']) || !empty($intent['awaiting_link'])) {
                 return Membership::error('intent_unavailable', 'Actualiza tu membresía antes de volver a intentarlo.', 409);
             }
             self::clear($user, $intent);

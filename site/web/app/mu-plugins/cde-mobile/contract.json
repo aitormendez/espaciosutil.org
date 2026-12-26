@@ -1609,7 +1609,8 @@
         "type": "string",
         "enum": [
           "not_started",
-          "user_cancelled"
+          "user_cancelled",
+          "payment_declined"
         ]
       }
     },

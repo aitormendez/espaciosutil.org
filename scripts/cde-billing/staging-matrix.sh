@@ -18,6 +18,7 @@ for file in "$root"/*; do
 done
 cp "$root/espaciosutil-cde-mobile.php" "$CDE_MU_TEST/"
 cp "$src"/site/web/app/mu-plugins/cde-mobile/*.php "$CDE_MU_TEST/cde-mobile/"
+cp "$src"/site/web/app/mu-plugins/cde-mobile/contract.json "$CDE_MU_TEST/cde-mobile/"
 for f in "$root"/cde-mobile/*; do
     [[ -f "$CDE_MU_TEST/cde-mobile/$(basename "$f")" ]] || ln -s "$f" "$CDE_MU_TEST/cde-mobile/"
 done
