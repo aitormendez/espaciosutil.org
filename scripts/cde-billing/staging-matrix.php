@@ -558,6 +558,10 @@ foreach ($stores as $p) {
         && !Membership::rows($nextUser),$p.' recibo desvinculado no transferible');
     matrixAccess($nextUser,0,$p.' cuenta nueva');
 }
+define('CDE_ISOLATED_NOTICE_TEST',true);
+(static function () use ($cfg,$config) {
+    require getenv('CDE_MATRIX_SOURCE').'/staging-notice-test.php';
+})();
 // Verify detection, without revealing account details in the report.
 $id=matrixUser();
 foreach ($stores as $p) requireMatrix(!is_wp_error(matrixPersist($id,matrixRow($id,$p))),'Solapamiento sintético');

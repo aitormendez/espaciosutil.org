@@ -696,9 +696,11 @@ final class Membership
             if (is_wp_error($lookup)) {
                 return $lookup;
             }
-            return ($lookup['other_environment'] ?? false) === true
-                ? ['status' => 'received']
-                : self::error('store_unavailable', 'La tienda aún no está activa.', 503);
+            if (($lookup['other_environment'] ?? false) === true) {
+                self::traceNotice($provider, $body, 'other_environment');
+                return ['status' => 'received'];
+            }
+            return self::error('store_unavailable', 'La tienda aún no está activa.', 503);
         }
         global $wpdb;
         $table = Schema::table('subscriptions');
@@ -710,6 +712,7 @@ final class Membership
                 return $fresh;
             }
             if ($provider === 'google' && ($fresh['other_environment'] ?? false) === true) {
+                self::traceNotice($provider, $body, 'other_environment');
                 return ['status' => 'received'];
             }
             if (!is_string($fresh['account_token'] ?? null)) {
@@ -719,15 +722,36 @@ final class Membership
             if (count($users) !== 1) {
                 return ['status' => 'received'];
             }
-            return self::purchase((int) $users[0], ['provider' => $provider,'reference' => $notice['reference']]);
+            $result = self::purchase((int) $users[0], ['provider' => $provider,'reference' => $notice['reference']]);
+            if (!is_wp_error($result) && ($result['verified'] ?? false) === true) {
+                self::traceNotice($provider, $body, 'persisted');
+            }
+            return $result;
         }
         if ($row && (int) $row['user_id'] > 0 && $row['state'] !== 'replaced') {
             $result = self::refreshRow($row);
             if (is_wp_error($result)) {
                 return $result;
             }
+            if (($result['verified'] ?? false) === true) {
+                self::traceNotice($provider, $body, 'persisted');
+            }
         }
         return ['status' => 'received'];
+    }
+    // Optional evidence only after authentication and a definitive provider lookup.
+    // A trace must never affect delivery, retries, or the user's entitlement.
+    private static function traceNotice(string $provider, array $body, string $result): void
+    {
+        if ($provider !== 'google' || !getenv('CDE_GOOGLE_TRACE_START')) {
+            return;
+        }
+        try {
+            require_once __DIR__ . '/google-notice-trace.php';
+            GoogleNoticeTrace::record($body['message'] ?? [], self::environment(), $result);
+        } catch (\Throwable $ignored) {
+            // Do not log exceptions or provider data.
+        }
     }
 }
 add_filter('pmpro_get_membership_levels_for_user', [Membership::class,'levels'], 20, 2);
