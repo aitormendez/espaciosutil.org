@@ -264,7 +264,7 @@ foreach ($channels as $from) foreach ($channels as $to) {
 }
 // A4. New monthly checkout after a cancelled annual has expired. Use synthetic accounts only.
 $cancelSchema=json_decode(file_get_contents(getenv('CDE_MU_TEST').'/cde-mobile/contract.json'),true)['MembershipIntentCancel'];
-foreach (['not_started','user_cancelled','payment_declined','unknown','pending','confirmed'] as $outcome) {
+foreach (['not_started','user_cancelled','payment_declined','billing_unavailable','unknown','pending','confirmed'] as $outcome) {
     $account=matrixUser();
     $label='A4 alta mensual tras anual '.$outcome;
     espaciosutil_pmpro_mark_trial_used($account);
@@ -284,6 +284,7 @@ foreach (['not_started','user_cancelled','payment_declined','unknown','pending',
     $intent=SharedTrial::reservation($account);
     $cancel=['intent_id'=>$auth['intent_id']];
     expectMatrix(rest_validate_value_from_schema($cancel+['reason'=>'payment_declined'],$cancelSchema,'body')===true
+        && rest_validate_value_from_schema($cancel+['reason'=>'billing_unavailable'],$cancelSchema,'body')===true
         && is_wp_error(rest_validate_value_from_schema($cancel+['reason'=>'unknown'],$cancelSchema,'body')),
         $label.' contrato de rechazo');
     requireMatrix(!is_wp_error(matrixPersist($account,$expired)),$label.' recibo del anual repetido');
@@ -301,7 +302,7 @@ foreach (['not_started','user_cancelled','payment_declined','unknown','pending',
         $receipt=matrixRow($account,'google','cde_mensual');
         $pending=['status'=>'pending','expires_at'=>0,'auto_renew'=>false]+$receipt;
         requireMatrix(!is_wp_error(matrixPersist($account,$pending)),$label.' pendiente');
-        foreach (['not_started','user_cancelled','payment_declined'] as $reason) {
+        foreach (['not_started','user_cancelled','payment_declined','billing_unavailable'] as $reason) {
             $late=SharedTrial::cancel($account,$cancel+['reason'=>$reason]);
             expectMatrix(is_wp_error($late) && !empty(SharedTrial::reservation($account)['pending_hash']),
                 $label.' cancelación tardía ignorada '.$reason);
@@ -321,10 +322,11 @@ foreach (['not_started','user_cancelled','payment_declined','unknown','pending',
     if (!$paid) {
         $second=Membership::intent($account,$request);
         requireMatrix(!is_wp_error($second) && $second['intent_id']!==$auth['intent_id'],$label.' nuevo intento');
-        $late=SharedTrial::cancel($account,$cancel+['reason'=>$outcome==='payment_declined'?'payment_declined':'user_cancelled']);
+        $failedSignup=in_array($outcome,['payment_declined','billing_unavailable'],true);
+        $late=SharedTrial::cancel($account,$cancel+['reason'=>$failedSignup?$outcome:'user_cancelled']);
         expectMatrix(is_wp_error($late) && SharedTrial::reservation($account)['intent_id']===$second['intent_id'],
             $label.' aviso tardío no cancela la nueva reserva');
-        if ($outcome==='payment_declined') {
+        if ($failedSignup) {
             $parallel=Membership::intent($account,$request);
             expectMatrix(is_wp_error($parallel) && $parallel->get_error_code()==='purchase_in_progress'
                 && $second['trial_days']===0 && $second['offer_id']==='',$label.' solo un reintento sin prueba');

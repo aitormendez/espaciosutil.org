@@ -1610,7 +1610,8 @@
         "enum": [
           "not_started",
           "user_cancelled",
-          "payment_declined"
+          "payment_declined",
+          "billing_unavailable"
         ]
       }
     },
