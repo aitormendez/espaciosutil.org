@@ -27,6 +27,11 @@ $_SERVER['HTTPS'] = 'on';
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 add_filter('pre_option_cde_mobile_schema', static fn() => '1');
 add_filter('pre_http_request', static fn() => new WP_Error('blocked'), PHP_INT_MAX);
+// Cargar solo el lector de campos de familias tras bloquear peticiones externas.
+if (!function_exists('get_field') && is_file(WP_PLUGIN_DIR . '/advanced-custom-fields-pro/acf.php')) {
+    require_once WP_PLUGIN_DIR . '/advanced-custom-fields-pro/acf.php';
+    acf_init();
+}
 $limits = Schema::table('limits');
 Schema::query("CREATE TEMPORARY TABLE $limits (bucket char(64) PRIMARY KEY,hits int,expires bigint)");
 $checks = 0;
