@@ -253,6 +253,38 @@ foreach ($channels as $from) foreach ($channels as $to) {
             && Access::member($id)!==true,$case.' segunda prueba denegada');
     }
 }
+// A4. A delayed initial payment must not grant access or consume a trial before approval.
+foreach ([true,false] as $eligible) foreach (['active','expired'] as $outcome) {
+    $account=matrixUser();
+    if (!$eligible) espaciosutil_pmpro_mark_trial_used($account);
+    $label='A4 Google '.($eligible?'prueba':'sin prueba').' '.$outcome;
+    $receipt=matrixRow($account,'google','cde_mensual',$eligible);
+    $request=['offer_id'=>$receipt['offer_id']]+matrixIntent('google','cde_mensual');
+    $auth=Membership::intent($account,$request);
+    requireMatrix(!is_wp_error($auth) && $auth['trial_days']===($eligible?7:0),$label.' oferta');
+    $pending=['status'=>'pending','trial_used'=>false,'auto_renew'=>false,'expires_at'=>0]+$receipt;
+    foreach ([1,2] as $attempt) {
+        $result=matrixPersist($account,$pending);
+        $state=matrixAccess($account,0,$label.' pendiente '.$attempt);
+        expectMatrix(!is_wp_error($result) && $result['verified'] && !$result['finishable']
+            && count($state['subscriptions'])===1 && $state['subscriptions'][0]['status']==='pending'
+            && !empty(SharedTrial::reservation($account)['pending_hash']) && $state['purchase_in_progress']
+            && !$state['purchase_available'] && SharedTrial::used($account)===!$eligible,$label.' espera '.$attempt);
+    }
+    $approved=$outcome==='active';
+    $final=$approved?$receipt:['status'=>'expired']+$pending;
+    requireMatrix(!is_wp_error(matrixPersist($account,$final)) && !is_wp_error(matrixPersist($account,$final)),
+        $label.' repetición del resultado');
+    $end=matrixAccess($account,$approved?11:0,$label.' resultado');
+    $canTry=$eligible && !$approved;
+    expectMatrix(!$end['purchase_in_progress'] && !$end['review_required'] && $end['purchase_available']===!$approved
+        && count($end['subscriptions'])===1 && $end['subscriptions'][0]['status']===$outcome
+        && $end['subscriptions'][0]['id']===$state['subscriptions'][0]['id']
+        && !SharedTrial::reservation($account) && SharedTrial::used($account)===!$canTry
+        && espaciosutil_pmpro_user_is_eligible_for_trial($account,12)===$canTry
+        && count($end['products'])===6 && !array_filter($end['products'],fn($c)=>($c['trial']['eligible']??null)!==$canTry),
+        $label.' sin duplicar ni perder la prueba');
+}
 // A5. The app closes after confirmation, before or after WordPress saves the receipt.
 foreach ($stores as $provider) foreach ($plans as $product=>$level) {
     $account=matrixUser();
