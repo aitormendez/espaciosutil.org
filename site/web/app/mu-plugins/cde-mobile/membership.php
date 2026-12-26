@@ -220,6 +220,10 @@ final class Membership
     {
         return isset(self::$synchronizing[$user]);
     }
+    public static function renewalPending(int $user): bool
+    {
+        return (self::$synchronizing[$user] ?? null) === 'renewal_sync';
+    }
     public static function levels($levels, int $user): array
     {
         $levels = is_array($levels) ? $levels : [];
@@ -230,7 +234,7 @@ final class Membership
         while (($end = self::transitionEnd($user, $rows, $now)) !== null) {
             // A notification must be able to acquire the account lock and commit.
             if (isset(self::$userLocks['user:' . $user]) || microtime(true) >= min($deadline, $end + 12)) {
-                self::$synchronizing[$user] = true;
+                self::$synchronizing[$user] = 'plan_change_sync';
                 break;
             }
             usleep(500000);
@@ -238,6 +242,14 @@ final class Membership
             $now = time();
         }
         foreach ($rows as $row) {
+            // A renewal notice can arrive after the verified period. Signal uncertainty
+            // without granting time, holding a worker or extending the reconciliation window.
+            $end = (int) $row['expires_at'];
+            if ($row['state'] === 'active' && (int) $row['auto_renew'] === 1
+                && in_array($row['provider'], ['google', 'apple'], true)
+                && $end > 0 && $end <= $now && $now - $end < 300) {
+                self::$synchronizing[$user] ??= 'renewal_sync';
+            }
             if (self::grants($row, $now) && !in_array((int) $row['level_id'], array_map('intval', array_column($levels, 'id')), true)) {
                 $level = pmpro_getLevel((int) $row['level_id']);
                 if (!$level) {

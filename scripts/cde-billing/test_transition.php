@@ -61,11 +61,32 @@ namespace EspacioSutil\Mobile {
     $clock=1300;
     check(Access::member(7)->get_error_data()['status']===403,'no unverified extension');
     foreach([['provider'=>'apple'],['state'=>'expired'],['state'=>'revoked'],['state'=>'hold'],
-        ['auto_renew'=>1],['reference_hash'=>'other'],['product_id'=>'year']] as $override){
+        ['reference_hash'=>'other'],['product_id'=>'year']] as $override){
         $clock=1000;$row=$override+$base;
         check(Access::member(7)->get_error_data()['status']===403&&$clock===1000,'no unrelated wait');
     }
     $row=$base;unset($reservation['pending_hash']);
     check(Access::member(7)->get_error_data()['status']===403&&$clock===1000,'reservation alone');
-    echo "transition: 13 checks passed (synthetic)\n";
+    $reservation=null;
+    foreach(['google','apple'] as $provider){
+        $renewal=['provider'=>$provider,'auto_renew'=>'1']+$base;
+        $row=$renewal;
+        foreach([1000,1029,1299] as $at){
+            $clock=$at;
+            $error=Access::member(7);
+            check(is_wp_error($error) && $error->get_error_code()==='renewal_sync'
+                && $error->get_error_data()['status']===503 && $clock===$at,'renewal still processing');
+            check(!Membership::grants($row,$clock) && Membership::blocksPurchase($row),'neither access nor duplicate');
+        }
+        $clock=1300;
+        check(Access::member(7)->get_error_data()['status']===403,'bounded renewal wait');
+        $clock=1029;
+        foreach(['expired','revoked','cancelled','hold','grace','paused','pending','replaced'] as $state){
+            $row=['state'=>$state]+$renewal;
+            check(Access::member(7)->get_error_data()['status']===403,$state.' does not start a wait');
+        }
+        $row=['expires_at'=>1500]+$renewal;
+        check(Access::member(7)===true && !Membership::synchronizing(7),'renewal verified');
+    }
+    echo "transition: synthetic checks passed\n";
 }

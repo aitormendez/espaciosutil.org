@@ -25,6 +25,9 @@ final class Access
             return true;
         }
         if (class_exists(Membership::class) && Membership::synchronizing($user)) {
+            if (Membership::renewalPending($user)) {
+                return Membership::error('renewal_sync', 'Estamos comprobando la renovación de tu membresía. Vuelve a intentarlo en unos segundos. No repitas el pago.', 503);
+            }
             return Membership::error('plan_change_sync', 'Estamos comprobando el cambio de plan. Vuelve a intentarlo en unos segundos sin repetir la compra.', 503);
         }
         return self::error('membership_required', 403);

@@ -28,7 +28,8 @@ $table=Schema::table('subscriptions');
 $levels=$wpdb->prefix.'pmpro_memberships_users';
 $orders=$wpdb->prefix.'pmpro_membership_orders';
 $subs=$wpdb->prefix.'pmpro_subscriptions';
-$tables=[$wpdb->users,$wpdb->usermeta,$table,$levels,$orders,$subs,Schema::table('limits')];
+$sessions=Schema::table('sessions');
+$tables=[$wpdb->users,$wpdb->usermeta,$table,$levels,$orders,$subs,Schema::table('limits'),$sessions];
 $start=random_int(87100000,87999000);
 requireMatrix($wpdb->get_var("SELECT COUNT(*) FROM $wpdb->users WHERE ID BETWEEN $start AND ($start+500)")==='0','Rango de ensayo ocupado');
 foreach ($tables as $t) {
@@ -583,6 +584,66 @@ foreach ($stores as $p) {
         && !Membership::rows($nextUser),$p.' recibo desvinculado no transferible');
     matrixAccess($nextUser,0,$p.' cuenta nueva');
 }
+// P19. Use the actual REST routes with a session confined to temporary tables.
+(static function () use ($wpdb,$sessions,$stores,$lesson) {
+    $_SERVER['HTTPS']='on';
+    // The CLI matrix skips the theme, which normally registers the course taxonomy.
+    if (!taxonomy_exists('serie_cde')) {
+        register_taxonomy('serie_cde','cde',['hierarchical'=>true,'rewrite'=>false]);
+    }
+    foreach ($stores as $store) {
+        $id=matrixUser();
+        $token=\EspacioSutil\Mobile\Sessions::token();
+        requireMatrix($wpdb->insert($sessions,['user_id'=>$id,'access_hash'=>hash('sha256',$token),
+            'refresh_hash'=>hash('sha256',random_bytes(32)),'consumed'=>'[]',
+            'password_hash'=>hash('sha256',get_userdata($id)->user_pass),
+            'access_expires'=>time()+900,'expires'=>time()+900,'device_label'=>'synthetic'])===1,'Sesión temporal');
+        $get=static function(string $path) use ($token) {
+            $request=new WP_REST_Request('GET','/cde-mobile/v1/'.$path);
+            $request->set_header('Authorization','Bearer '.$token);
+            return rest_do_request($request);
+        };
+        $row=matrixRow($id,$store);
+        requireMatrix(!is_wp_error(matrixPersist($id,$row)),'Periodo inicial');
+        expectMatrix(($get('me')->get_data()['access']['granted']??false)===true,$store.' acceso inicial');
+        $late=['expires_at'=>time()-29]+$row;
+        requireMatrix(!is_wp_error(matrixPersist($id,$late)),'Periodo en espera');
+        foreach (['me','membership','lessons/'.$lesson,'lessons/'.$lesson.'/study','progress'] as $path) {
+            $result=$get($path);
+            $data=$result->get_data();
+            expectMatrix($result->get_status()===503 && ($data['code']??'')==='renewal_sync'
+                && ($data['retryable']??false) && !isset($data['access']) && !isset($data['subscriptions']),
+                $store.' renovación pendiente '.explode('/',$path)[0].' HTTP '.$result->get_status());
+        }
+        $blocked=Membership::intent($id,matrixIntent($store,'cde_semestral'));
+        expectMatrix(is_wp_error($blocked) && !SharedTrial::reservation($id) && !pmpro_hasMembershipLevel(11,$id),
+            $store.' sin reserva ni permiso inventado');
+        matrixWeb($id,true);
+        expectMatrix(($get('me')->get_data()['access']['granted']??false) && Access::lesson($lesson,$id)===true,
+            $store.' no interrumpe el acceso web independiente');
+        matrixWeb($id,false);
+        requireMatrix(!is_wp_error(matrixPersist($id,$row)),'Renovación confirmada');
+        $state=matrixAccess($id,11,$store.' recuperado tras demora');
+        expectMatrix(($get('me')->get_data()['access']['granted']??false) && count($state['subscriptions'])===1
+            && !$state['purchase_available'],$store.' recuperación sin segunda alta');
+        expectMatrix($get('lessons/'.$lesson.'/study')->get_status()===200,$store.' lectura protegida recuperada');
+        $detail=$get('lessons/'.$lesson);
+        expectMatrix($detail->get_status()===200 && ($detail->get_data()['id']??0)===$lesson,
+            $store.' detalle recuperado HTTP '.$detail->get_status());
+        expectMatrix(($get('membership')->get_data()['access']??false)===true,
+            $store.' membresía vigente tras renovar');
+        foreach (['hold','revoked','expired'] as $end) {
+            $lost=matrixUser();
+            $current=matrixRow($lost,$store);
+            requireMatrix(!is_wp_error(matrixPersist($lost,['expires_at'=>time()-29]+$current)),'Fin de periodo');
+            $sync=Access::member($lost);
+            expectMatrix(is_wp_error($sync) && $sync->get_error_code()==='renewal_sync',$store.' espera previa a '.$end);
+            requireMatrix(!is_wp_error(matrixPersist($lost,['status'=>$end,'auto_renew'=>false,'expires_at'=>time()-5]+$current)),'Fin confirmado');
+            $closed=matrixAccess($lost,0,$store.' fin confirmado '.$end);
+            expectMatrix($closed['purchase_available']===($end!=='hold'),$store.' bloqueo correcto tras '.$end);
+        }
+    }
+})();
 define('CDE_ISOLATED_NOTICE_TEST',true);
 (static function () use ($cfg,$config) {
     require getenv('CDE_MATRIX_SOURCE').'/staging-notice-test.php';
@@ -601,7 +662,7 @@ expectMatrix($signal['alert'] && $signal['overlap']===1 && $signal['outdated']==
 expectMatrix(!str_contains(wp_json_encode($signal),(string)$id),'Sin identidad en la señal');
 for ($i=$start+1;$i<=$next;$i++) clean_user_cache($i);
 foreach ($tables as $t) requireMatrix($wpdb->query("DROP TEMPORARY TABLE $t")!==false,'Retirada temporal');
-foreach ([$wpdb->users=>'ID',$wpdb->usermeta=>'user_id',$table=>'user_id',$levels=>'user_id',$orders=>'user_id',$subs=>'user_id'] as $t=>$key) {
+foreach ([$wpdb->users=>'ID',$wpdb->usermeta=>'user_id',$table=>'user_id',$levels=>'user_id',$orders=>'user_id',$subs=>'user_id',$sessions=>'user_id'] as $t=>$key) {
     requireMatrix($wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $t WHERE $key BETWEEN %d AND %d",$start+1,$next))==='0','Comprobación de aislamiento');
 }
 echo 'Cuentas temporales '.($next-$start).", sin residuos. Comprobaciones $checks. Fallos ".count($failures)."\n";
