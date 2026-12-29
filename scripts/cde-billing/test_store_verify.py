@@ -234,6 +234,13 @@ class AppleSandbox(unittest.TestCase):
             self.assertEqual((data['trial_used'], data['offer_id'], data['status'], data['reference']), (True,'week',expected,'1'))
         self.assertTrue(verify_apple(self.cfg, {'reference':'1'})['trial_used'])
 
+    def test_rejoin_distinguishes_current_offer_from_original_trial(self):
+        for ref in ('1', '2'):
+            data = verify_apple(self.cfg, {'reference':ref})
+            self.assertEqual((data['trial_used'],data['offer_id'],data['current_offer_id']), (True,'week',''))
+        self.item.signedTransactionInfo = '1'
+        self.assertEqual(verify_apple(self.cfg, {'reference':'1'})['current_offer_id'], 'week')
+
     def test_regular_renewal_does_not_invent_trial(self):
         self.original.rawOfferType = self.original.rawOfferDiscountType = None
         self.assertFalse(verify_apple(self.cfg, {'reference':'2'})['trial_used'])

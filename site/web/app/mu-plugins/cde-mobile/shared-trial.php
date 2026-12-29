@@ -158,10 +158,12 @@ final class SharedTrial
         } elseif (!$target) {
             return;
         } elseif (!$new && !$bound) {
-            // Apple can reuse the original transaction for a new paid period.
+            // Apple may keep the original trial on a paid resubscription. Older
+            // verifiers only have offer_id, so keep the stricter check for them.
+            $currentOffer = array_key_exists('current_offer_id', $data) ? $data['current_offer_id'] : ($data['offer_id'] ?? null);
             if ($data['provider'] !== 'apple' || !$previous || $previous['state'] !== 'expired'
                 || (int) $previous['expires_at'] > time() || $data['status'] !== 'active' || $data['expires_at'] <= time()
-                || $intent['offer_id'] !== '' || $data['offer_id'] !== ''
+                || $intent['offer_id'] !== '' || $currentOffer !== ''
                 || $previous['account_token'] !== strtolower($data['account_token'])
                 || $previous['environment'] !== $data['environment']) {
                 return;

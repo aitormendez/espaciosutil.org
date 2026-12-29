@@ -160,7 +160,10 @@ def verify_apple(cfg, body):
             if (renewal.originalTransactionId != tx.originalTransactionId or tx.subscriptionGroupIdentifier != cfg['subscription_group_id']
                     or (tx.appAccountToken or '').lower() != transaction.appAccountToken.lower()):
                 raise ValueError('renewal')
-            offer = apple_offer(tx, cfg['products']) or original_offer
+            # Trial history survives renewals, but only the latest signed transaction
+            # tells us whether this period itself is on an introductory offer.
+            current_offer = apple_offer(tx, cfg['products'])
+            offer = current_offer or original_offer
             status = {1:'active',2:'expired',3:'hold',4:'grace',5:'revoked'}.get(item.status.value if hasattr(item.status,'value') else item.status)
             if not status:
                 raise ValueError('status')
@@ -170,6 +173,7 @@ def verify_apple(cfg, body):
             candidates.append(dict(provider='apple', environment=cfg['environment'], reference=tx.originalTransactionId,
                                    linked_reference=None, product_id=tx.productId, base_plan_id='', account_token=tx.appAccountToken,
                                    status=status, expires_at=int(expiry/1000), offer_id=offer, trial_used=bool(offer),
+                                   current_offer_id=current_offer,
                                    auto_renew=renewal.autoRenewStatus == 1, checked_at=int(time.time())))
     if len(candidates) != 1:
         raise ValueError('subscription')

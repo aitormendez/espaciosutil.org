@@ -154,6 +154,18 @@ namespace EspacioSutil\Mobile {
     }
     SharedTrial::settle(32,$paid,'original',false,null,$expired);
     expect(SharedTrial::reservation(32)===null,'Apple paid reactivation after expiry');
+    $historical=['offer_id'=>'prueba-7-dias','trial_used'=>true,'current_offer_id'=>'']+$paid;
+    $reserved=SharedTrial::reserve(34,'apple','year','','');
+    expect(SharedTrial::consume(34,'original')===true,'original trial recorded');
+    foreach ([['current_offer_id'=>'prueba-7-dias'],['current_offer_id'=>null],['current_offer_id'=>false],
+        ['account_token'=>'other'],['product_id'=>'month'],['status'=>'hold'],['status'=>'expired']] as $invalid) {
+        SharedTrial::settle(34,$invalid+$historical,'original',false,null,$expired);
+        expect(SharedTrial::reservation(34)===$reserved,'historical trial rejects '.key($invalid));
+    }
+    SharedTrial::settle(34,$historical,'original',false,null,['state'=>'active']+$expired);
+    expect(SharedTrial::reservation(34)===$reserved,'old active restore never closes a newer request');
+    SharedTrial::settle(34,$historical,'original',false,null,$expired);
+    expect(SharedTrial::reservation(34)===null && SharedTrial::used(34),'paid Apple rejoin after previous free trial');
     $pending=['status'=>'pending','linked_reference'=>null]+$target;
     $held=SharedTrial::reserve(33,'google','year','yearly','',$previous);
     SharedTrial::settle(33,$pending,'in-progress',true);

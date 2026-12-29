@@ -495,6 +495,26 @@ SharedTrial::reserve($id,'apple','cde_mensual','','');
 matrixPersist($id,['expires_at'=>time()+3600,'offer_id'=>'','trial_used'=>false]+$prior);
 expectMatrix(SharedTrial::reservation($id)!==null,'Apple repetición de una compra vigente no libera otra operación');
 
+// Apple keeps the original offer on file when the current paid period has no offer.
+$id=matrixUser();
+$original=matrixRow($id,'apple','cde_mensual',true);
+matrixPersist($id,$original);
+matrixPersist($id,['product_id'=>'cde_anual','status'=>'expired','expires_at'=>time()-1]+$original);
+SharedTrial::reserve($id,'apple','cde_mensual','','');
+$paid=['current_offer_id'=>'','expires_at'=>time()+180]+$original;
+requireMatrix(!is_wp_error(matrixPersist($id,$paid)),'Apple reingreso sin oferta tras prueba inicial');
+$state=matrixAccess($id,11,'Apple mensual de pago con oferta histórica');
+expectMatrix(!$state['purchase_in_progress'] && !SharedTrial::reservation($id) && SharedTrial::used($id),'Apple libera la reserva y conserva la prueba consumida');
+matrixPersist($id,['status'=>'hold','expires_at'=>time()-1]+$paid);
+matrixAccess($id,0,'Apple suspensión tras reingreso');
+matrixPersist($id,['expires_at'=>time()+360]+$paid);
+$recovered=matrixAccess($id,11,'Apple recuperación durante el reintento');
+expectMatrix(!$recovered['purchase_in_progress'] && count($recovered['subscriptions'])===1,'Apple recupera el mensual sin duplicarlo');
+matrixPersist($id,['status'=>'expired','expires_at'=>time()-1]+$paid);
+$state=matrixAccess($id,0,'Apple vencimiento tras reingreso');
+expectMatrix($state['purchase_available'] && !$state['purchase_in_progress'] && SharedTrial::used($id),'Apple vuelve a ofrecer planes sin repetir prueba');
+expectMatrix(count($state['products'])===6 && !array_filter($state['products'],fn($c)=>($c['trial']['eligible']??true)!==false),'Apple ningún plan ofrece otra prueba');
+
 // Local transport. Even a mismatched request must never reach an external provider.
 $id=matrixUser();
 $password=wp_generate_password(24);
