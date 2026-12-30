@@ -1,4 +1,8 @@
 <?php
+	if ( ! defined( 'ABSPATH' ) ) {
+		exit;
+	}
+
 	//only admins can get this
 	if(!function_exists("current_user_can") || (!current_user_can("manage_options") && !current_user_can("pmpro_membershiplevels")))
 	{
@@ -6,8 +10,8 @@
 	}
 
 	// Process form submissions.
-	$action = isset( $_REQUEST['action'] ) ? sanitize_text_field( $_REQUEST['action'] ) : false;
-	if ( ! empty( $action ) && ( empty( sanitize_key( $_REQUEST['pmpro_membershiplevels_nonce'] ) ) || ! check_admin_referer( $action, 'pmpro_membershiplevels_nonce' ) ) ) {
+	$action = isset( $_REQUEST['action'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['action'] ) ) : false;
+	if ( ! empty( $action ) && ( empty( sanitize_key( $_REQUEST['pmpro_membershiplevels_nonce'] ?? '' ) ) || ! check_admin_referer( $action, 'pmpro_membershiplevels_nonce' ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This line is the nonce check; the value is passed to check_admin_referer().
 		$page_msg = -1;
 		$page_msgt = __( 'Are you sure you want to do that? Try again.', 'paid-memberships-pro' );
 		$action = false;
@@ -44,7 +48,7 @@
 		global $wpdb, $pmpro_pages;
 
 		if(isset($_REQUEST['s']))
-			$s = sanitize_text_field($_REQUEST['s']);
+			$s = sanitize_text_field( wp_unslash( $_REQUEST['s'] ) );
 		else
 			$s = "";
 
@@ -59,7 +63,7 @@
 			$sqlQuery .= "WHERE name LIKE '%" . esc_sql( $s ) . "%' ";
 			$sqlQuery .= "ORDER BY id ASC";
 
-			$levels = $wpdb->get_results($sqlQuery, OBJECT);
+			$levels = $wpdb->get_results($sqlQuery, OBJECT); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The only variable input, $s, is passed through esc_sql() inside quotes; the table name comes from $wpdb.
 
         if(empty($_REQUEST['s']) && !empty($pmpro_level_order)) {
             //reorder levels
@@ -189,7 +193,7 @@
 						}
 					}
 					if ( ! $level_exists ) {
-						$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->pmpro_membership_levels_groups WHERE `group` = %d AND `level` = %d", $level_group->id, $group_level_id ) );
+						$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->pmpro_membership_levels_groups WHERE `group` = %d AND `level` = %d", $level_group->id, $group_level_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cleans up the PMPro level groups custom table, which has no WordPress API or object cache layer.
 					}
 				}
 			}
@@ -493,7 +497,13 @@
 											<?php } ?>
 										</td>
 										<td>
-											<?php if(!pmpro_isLevelExpiring($level)) {
+											<?php
+											// A set expiration date replaces any duration-based expiration.
+											$set_expiration_date = pmpro_get_set_expiration_date( $level->id );
+											$resolved_expiration_date = ! empty( $set_expiration_date ) ? pmpro_resolve_expiration_date_pattern( $set_expiration_date ) : false;
+											if ( ! empty( $resolved_expiration_date ) ) {
+												printf( esc_html__( 'On %s', 'paid-memberships-pro' ), esc_html( date_i18n( get_option( 'date_format' ), strtotime( $resolved_expiration_date, current_time( 'timestamp' ) ) ) ) );
+											} elseif(!pmpro_isLevelExpiring($level)) {
 												esc_html_e( '&#8212;', 'paid-memberships-pro' );
 											} else { ?>
 												<?php esc_html_e('After', 'paid-memberships-pro' );?> <?php echo esc_html( $level->expiration_number );?> <?php echo esc_html( sornot($level->expiration_period,$level->expiration_number) );?>
@@ -502,7 +512,14 @@
 										<td><?php
 											if($level->allow_signups) {
 												if ( ! empty( $pmpro_pages['checkout'] ) ) {
-													?><a target="_blank" href="<?php echo esc_url( add_query_arg( 'pmpro_level', $level->id, pmpro_url("checkout") ) );?>"><?php esc_html_e('Yes', 'paid-memberships-pro' );?></a><?php
+													$checkout_url = add_query_arg( 'pmpro_level', $level->id, pmpro_url( 'checkout' ) );
+													?><a target="_blank" href="<?php echo esc_url( $checkout_url );?>"><?php esc_html_e('Yes', 'paid-memberships-pro' );?></a><?php
+													// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in pmpro_get_copy_button().
+													echo pmpro_get_copy_button(
+														$checkout_url,
+														// translators: %s is the membership level name.
+														sprintf( __( 'Copy checkout link for %s', 'paid-memberships-pro' ), $level->name )
+													);
 												} else {
 													esc_html_e('Yes', 'paid-memberships-pro' );
 												}
@@ -577,8 +594,6 @@
 								if ( $key === 'approvals' && ! defined( 'PMPRO_APP_DIR' ) ) {
 									$classes[] = 'inactive';
 								} elseif ( $key === 'gift' && ! defined( 'PMPROGL_VERSION' ) ) {
-									$classes[] = 'inactive';
-								} elseif ( $key === 'invite' && ! defined( 'PMPROIO_CODES' ) ) {
 									$classes[] = 'inactive';
 								}
 								$class = implode( ' ', array_unique( $classes ) );

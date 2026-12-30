@@ -2,9 +2,10 @@
     "upstream/official-es_ES.po": "6b9f9b2ac505bb7912422e68ac206ccbd0f84a33d2055c4ca2a69d6062cf09b6",
     "upstream/official-es_ES.mo": "b262aa8a8b18780de64b2eff81e62b2ab95224ed898a49fd394f79b25dd32aea",
     "upstream/pmpro-3.8.6-extracted.pot": "0b2a3ced20a647672efc241e9a782edfd0ef7ad526c514f8d67cd20c3f26923b",
+    "upstream/pmpro-3.9.5-delta.pot": "bf8dfc866717d7b89b013b0d85ab78765807520d4b313073f6fce84284913e30",
     "upstream/coverage.csv": "974fd3168abf6c2b0c0b34ccc25ee5e86305ad605b2d6ed0c22dbda43e64c936",
     "upstream/LICENSE-PMPro.txt": "8cdb3cb398fb7b0079af25515bee6c3f0619326594777ddf71e43e1337dfd677",
-    "supplement-es_ES.po": "555473a6940e1a7a72a4023c26c32281e963a7376248da512866ec18c5089e06",
-    "inventory.csv": "516750e0ed6bec0aac9d647c1ff4d288b3c548dd4b27596cfd97e02c873d8d88",
-    "../../site/web/app/mu-plugins/espaciosutil-pmpro-l10n/paid-memberships-pro-es_ES.mo": "29faa981181280b06b838e88bef58c9ce47f7187783babb8ac3f66266ce2b016"
+    "supplement-es_ES.po": "8177449f625889e02188e854fad6329a77bc11b1fd5f9e687b6fc9d24a411dca",
+    "inventory.csv": "9f0dc9d31b03ba4bfe49d0141c6cc997278b0825361feff57308a6193213cdcd",
+    "../../site/web/app/mu-plugins/espaciosutil-pmpro-l10n/paid-memberships-pro-es_ES.mo": "8ff0a14f3a812990fecd138c39d4d4d3f7e924c32953aa15eed8b83a21b56ed1"
 }

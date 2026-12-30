@@ -1,4 +1,8 @@
 <?php
+	if ( ! defined( 'ABSPATH' ) ) {
+		exit;
+	}
+
 	//include pmprogateway
 	require_once(dirname(__FILE__) . "/class.pmprogateway.php");
 
@@ -23,7 +27,6 @@
 			Twocheckout::sellerId(get_option('pmpro_twocheckout_accountnumber'));
 			Twocheckout::username(get_option('pmpro_twocheckout_apiusername'));
 			Twocheckout::password(get_option('pmpro_twocheckout_apipassword'));
-			Twocheckout::$verifySSL = false;
 
 			$this->gateway = $gateway;
 			return $this->gateway;
@@ -43,6 +46,9 @@
 			add_filter('pmpro_payment_options', array('PMProGateway_Twocheckout', 'pmpro_payment_options'));
 			add_filter('pmpro_payment_option_fields', array('PMProGateway_Twocheckout', 'pmpro_payment_option_fields'), 10, 2);
 
+			// Always send these orders offsite to pay. The callback ignores orders for other gateways.
+			add_filter('pmpro_checkout_before_change_membership_level', array('PMProGateway_Twocheckout', 'pmpro_checkout_before_change_membership_level'), 10, 2);
+
 			//code to add at checkout
 			$gateway = pmpro_getGateway();
 			if($gateway == "twocheckout")
@@ -51,7 +57,6 @@
 				add_filter('pmpro_include_payment_information_fields', '__return_false');
 				add_filter('pmpro_required_billing_fields', array('PMProGateway_Twocheckout', 'pmpro_required_billing_fields'));
 				add_filter('pmpro_checkout_default_submit_button', array('PMProGateway_Twocheckout', 'pmpro_checkout_default_submit_button'));
-				add_filter('pmpro_checkout_before_change_membership_level', array('PMProGateway_Twocheckout', 'pmpro_checkout_before_change_membership_level'), 10, 2);
 			}
 		}
 
@@ -240,7 +245,7 @@
 			if(isset($morder->membership_level) && !empty($morder->membership_level->code_id))
 			{
 				$discount_code_id = (int)$morder->membership_level->code_id;
-				$wpdb->query("INSERT INTO $wpdb->pmpro_discount_codes_uses (code_id, user_id, order_id, timestamp) VALUES('" . $discount_code_id . "', '" . $user_id . "', '" . $morder->id . "', now())");
+				$wpdb->query( $wpdb->prepare( "INSERT INTO $wpdb->pmpro_discount_codes_uses (code_id, user_id, order_id, timestamp) VALUES(%d, %d, %d, now())", $discount_code_id, $user_id, $morder->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes to a PMPro custom table with no WordPress API.
 			}
 			do_action("pmpro_before_send_to_twocheckout", $user_id, $morder);
 
@@ -358,7 +363,7 @@
 			$tco_url = 'https://www.2checkout.com/checkout/purchase' . $ptpStr;
 
 			//redirect to 2checkout
-			wp_redirect( $tco_url );
+			wp_redirect( $tco_url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Redirects to the 2Checkout purchase URL (offsite by design).
 			exit;
 		}
 

@@ -2,6 +2,13 @@
 /*
 	Functions to detect member content and protect it.
 */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries join PMPro custom tables with core tables, which have no WordPress API or object cache layer.
+
 function pmpro_has_membership_access($post_id = NULL, $user_id = NULL, $return_membership_levels = false)
 {
 	global $post, $wpdb, $current_user;
@@ -62,7 +69,12 @@ function pmpro_has_membership_access($post_id = NULL, $user_id = NULL, $return_m
 		}
 	}
 
-	if( ! $post_terms )
+	if ( empty( $mypost->ID ) )
+	{
+		// No post to check, so there are no levels that restrict it.
+		$sqlQuery = '';
+	}
+	elseif( ! $post_terms )
 	{
 		//just check for entries in the memberships_pages table
 		$sqlQuery = "SELECT m.id, m.name FROM $wpdb->pmpro_memberships_pages mp LEFT JOIN $wpdb->pmpro_membership_levels m ON mp.membership_id = m.id WHERE mp.page_id = '" . esc_sql( $mypost->ID ) . "'";
@@ -74,7 +86,7 @@ function pmpro_has_membership_access($post_id = NULL, $user_id = NULL, $return_m
 	}
 
 
-	$post_membership_levels = $wpdb->get_results($sqlQuery);
+	$post_membership_levels = empty( $sqlQuery ) ? array() : $wpdb->get_results($sqlQuery); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Post ID is esc_sql()'d inside quotes and term IDs are intval().
 
 	$post_membership_levels_ids = array();
 	$post_membership_levels_names = array();
@@ -268,7 +280,7 @@ function pmpro_search_filter( $query ) {
 			  FROM {$wpdb->pmpro_memberships_pages} mp
 			  LEFT JOIN {$wpdb->posts} p ON mp.page_id = p.ID
 			  WHERE p.post_type IN('" . implode( "', '", array_map('esc_sql', $pmpro_search_filter_post_types)) . "')";
-	$posts_hidden_by_level = $wpdb->get_col( $sql_A );
+	$posts_hidden_by_level = $wpdb->get_col( $sql_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names from $wpdb; post types are esc_sql()'d inside quotes.
 
 	// Query B: All posts hidden by category
 	// Note: pmpro_memberships_categories stores term IDs, so we join through
@@ -285,16 +297,16 @@ function pmpro_search_filter( $query ) {
 		)
 	)
 	AND p.post_type IN('" . implode( "', '", array_map('esc_sql', $pmpro_search_filter_post_types)) . "')";
-	$posts_hidden_by_category = $wpdb->get_col( $sql_B );
+	$posts_hidden_by_category = $wpdb->get_col( $sql_B ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names from $wpdb; post types are esc_sql()'d inside quotes.
 
 	// Query C: All posts the current user has access to by level	
 	if ( ! empty( $level_ids ) ) {
 		$sql_C = "SELECT DISTINCT(mp.page_id)
 			  FROM {$wpdb->pmpro_memberships_pages} mp
 			  LEFT JOIN {$wpdb->posts} p ON mp.page_id = p.ID
-			  WHERE mp.membership_id IN (" . implode(',', array_map('esc_sql', $level_ids)) . ")
+			  WHERE mp.membership_id IN (" . implode(',', array_map('intval', $level_ids)) . ")
 				  AND p.post_type IN('" . implode( "', '", array_map('esc_sql', $pmpro_search_filter_post_types)) . "')";
-		$accessible_posts_by_level = $wpdb->get_col( $sql_C );
+		$accessible_posts_by_level = $wpdb->get_col( $sql_C ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names from $wpdb; post types are esc_sql()'d inside quotes; level IDs are cast with intval().
 	} else {
 		$accessible_posts_by_level = [];
 	}
@@ -310,10 +322,10 @@ function pmpro_search_filter( $query ) {
 			WHERE tt.term_id IN(
 				SELECT category_id
 				FROM {$wpdb->pmpro_memberships_categories}
-				WHERE membership_id IN (" . implode(',', array_map('esc_sql', $level_ids)) . ")
+				WHERE membership_id IN (" . implode(',', array_map('intval', $level_ids)) . ")
 			)
 		) AND p.post_type IN('" . implode( "', '", array_map('esc_sql', $pmpro_search_filter_post_types)) . "')";
-		$accessible_posts_by_category = $wpdb->get_col ($sql_D );
+		$accessible_posts_by_category = $wpdb->get_col ($sql_D ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table names from $wpdb; post types are esc_sql()'d inside quotes; level IDs are cast with intval().
 	} else {
 		$accessible_posts_by_category = [];
 	}
@@ -418,26 +430,59 @@ add_filter('comment_text_rss', 'pmpro_membership_content_filter', 5);
 /*
 	If the_excerpt is called, we want to disable the_content filters so the PMPro messages aren't added to the content before AND after the excerpt.
 */
-function pmpro_membership_excerpt_filter($content, $skipcheck = false) {		
-	remove_filter('the_content', 'pmpro_membership_content_filter', 5);	
+function pmpro_membership_excerpt_filter($content, $skipcheck = false) {
+	// Remove and restore the filter at its current priority. Compatibility code (e.g. Elementor) may have moved it from 5.
+	$priority = has_filter( 'the_content', 'pmpro_membership_content_filter' );
+	if ( false !== $priority ) {
+		remove_filter( 'the_content', 'pmpro_membership_content_filter', $priority );
+	}
 	$content = pmpro_membership_content_filter($content, $skipcheck);
-	add_filter('the_content', 'pmpro_membership_content_filter', 5);
+	if ( false !== $priority ) {
+		add_filter( 'the_content', 'pmpro_membership_content_filter', $priority );
+	}
 	
 	return $content;
 }
 
-function pmpro_membership_get_excerpt_filter_start($content, $skipcheck = false) {	
-	remove_filter('the_content', 'pmpro_membership_content_filter', 5);		
+function pmpro_membership_get_excerpt_filter_start( $content ) {
+	global $pmpro_excerpt_content_filter_priorities;
+
+	// Remember the filter's current priority (or false if it isn't hooked) so the end filter can restore it. A stack handles nested get_the_excerpt() calls.
+	if ( ! is_array( $pmpro_excerpt_content_filter_priorities ) ) {
+		$pmpro_excerpt_content_filter_priorities = array();
+	}
+	$priority = has_filter( 'the_content', 'pmpro_membership_content_filter' );
+	if ( false !== $priority ) {
+		remove_filter( 'the_content', 'pmpro_membership_content_filter', $priority );
+	}
+	$pmpro_excerpt_content_filter_priorities[] = $priority;
+
 	return $content;
 }
 
-function pmpro_membership_get_excerpt_filter_end($content, $skipcheck = false) {	
-	add_filter('the_content', 'pmpro_membership_content_filter', 5);		
+function pmpro_membership_get_excerpt_filter_end( $content, $post = null ) {
+	global $pmpro_excerpt_content_filter_priorities;
+
+	// Restore the filter at the priority it had before get_the_excerpt() ran.
+	$priority = is_array( $pmpro_excerpt_content_filter_priorities ) ? array_pop( $pmpro_excerpt_content_filter_priorities ) : null;
+	if ( is_int( $priority ) ) {
+		add_filter( 'the_content', 'pmpro_membership_content_filter', $priority );
+	}
+
+	// If excerpts are hidden from non-members, don't return the excerpt of a restricted post.
+	// Feeds, embeds, and the Post Excerpt block use get_the_excerpt() without running the_excerpt filters.
+	if ( ! get_option( 'pmpro_showexcerpts' ) && ! pmpro_has_membership_access( empty( $post->ID ) ? NULL : $post->ID ) ) {
+		// Keep the excerpt if an Add On uses the pmpro_membership_content_filter filter to show this content.
+		if ( false === apply_filters( 'pmpro_membership_content_filter', false, $content, false ) ) {
+			return '';
+		}
+	}
+
 	return $content;
 }
 add_filter('the_excerpt', 'pmpro_membership_excerpt_filter', 15);
 add_filter('get_the_excerpt', 'pmpro_membership_get_excerpt_filter_start', 1);
-add_filter('get_the_excerpt', 'pmpro_membership_get_excerpt_filter_end', 100);
+add_filter('get_the_excerpt', 'pmpro_membership_get_excerpt_filter_end', 100, 2);
 
 function pmpro_comments_filter($comments, $post_id = NULL) {
 	global $current_user;
@@ -445,7 +490,8 @@ function pmpro_comments_filter($comments, $post_id = NULL) {
 	if(!$comments)
 		return $comments;	//if they are closed anyway, we don't need to check
 
-	$hasaccess = pmpro_has_membership_access(NULL, NULL, true);
+	// Check the post WordPress passed in. REST requests and comment form submissions have no global post to fall back on.
+	$hasaccess = pmpro_has_membership_access( empty( $post_id ) ? NULL : $post_id, NULL, true );
 	if( is_array( $hasaccess ) ) {
 		//returned an array to give us the membership level values
 		$post_membership_levels_ids = $hasaccess[1];
@@ -493,6 +539,229 @@ function pmpro_comments_filter($comments, $post_id = NULL) {
 }
 add_filter("comments_array", "pmpro_comments_filter", 10, 2);
 add_filter("comments_open", "pmpro_comments_filter", 10, 2);
+add_filter( 'pings_open', 'pmpro_comments_filter', 10, 2 );
+
+/**
+ * Check whether the current user can read the comments on a post.
+ *
+ * Users who can edit the post can always read its comments so that the editor keeps working.
+ *
+ * @since 3.9.2
+ *
+ * @param int $post_id The post ID.
+ * @return bool
+ */
+function pmpro_can_read_post_comments( $post_id ) {
+	return pmpro_has_membership_access( $post_id ) || current_user_can( 'edit_post', $post_id );
+}
+
+/**
+ * Remove comments on posts that the current user doesn't have access to.
+ *
+ * Users who can moderate comments, or edit the comment's post, keep every comment so that
+ * comment moderation and the editor keep working.
+ *
+ * Only comments, pingbacks and trackbacks are removed. Plugins like Sensei LMS store their own
+ * data as other comment types on the post and need to find it whatever the current user's access.
+ *
+ * @since 3.9.2
+ *
+ * @param WP_Comment[] $comments The comments to check.
+ * @return WP_Comment[] The comments the current user can read.
+ */
+function pmpro_remove_restricted_comments( $comments ) {
+	if ( empty( $comments ) || ! is_array( $comments ) || current_user_can( 'moderate_comments' ) ) {
+		return $comments;
+	}
+
+	/**
+	 * Filter the comment types that are hidden on posts the current user can't access.
+	 *
+	 * Other comment types are left alone, since plugins store their own data as comments.
+	 *
+	 * @since 3.9.3
+	 *
+	 * @param string[] $restricted_types Comment types to hide. Default '', 'comment', 'pingback' and 'trackback'.
+	 */
+	$restricted_types = apply_filters( 'pmpro_restricted_comment_types', array( '', 'comment', 'pingback', 'trackback' ) );
+
+	$post_access = array();
+	foreach ( $comments as $key => $comment ) {
+		$post_id = (int) $comment->comment_post_ID;
+
+		// Comments that aren't attached to a post aren't restricted.
+		if ( empty( $post_id ) ) {
+			continue;
+		}
+
+		// Only remove discussion comments, not data that plugins store as comments.
+		if ( ! in_array( $comment->comment_type, $restricted_types, true ) ) {
+			continue;
+		}
+
+		if ( ! isset( $post_access[ $post_id ] ) ) {
+			$post_access[ $post_id ] = pmpro_can_read_post_comments( $post_id );
+		}
+
+		if ( ! $post_access[ $post_id ] ) {
+			unset( $comments[ $key ] );
+		}
+	}
+
+	return array_values( $comments );
+}
+
+/**
+ * Don't return comments on restricted posts from comment queries.
+ *
+ * The comments template already hides these comments, but the REST API, the Latest Comments block
+ * and other code use WP_Comment_Query directly.
+ *
+ * @since 3.9.2
+ *
+ * @param WP_Comment[] $comments The comments returned by the query.
+ * @return WP_Comment[]
+ */
+function pmpro_comments_query_filter( $comments ) {
+	return pmpro_remove_restricted_comments( $comments );
+}
+add_filter( 'the_comments', 'pmpro_comments_query_filter' );
+
+/**
+ * Exclude restricted posts from REST API comment queries.
+ *
+ * Removing the comments after the query isn't enough for the REST API: its total count and
+ * search parameters would still show whether a restricted post has comments matching a search.
+ * This excludes the restricted posts the current user can't access from the query itself.
+ *
+ * @since 3.9.2
+ *
+ * @param array           $prepared_args Arguments for WP_Comment_Query.
+ * @param WP_REST_Request $request       The REST API request.
+ * @return array
+ */
+function pmpro_rest_comment_query( $prepared_args, $request ) {
+	global $wpdb;
+
+	if ( current_user_can( 'moderate_comments' ) ) {
+		return $prepared_args;
+	}
+
+	$hidden_post_ids = array();
+	if ( ! empty( $prepared_args['post__in'] ) ) {
+		// Only comments on the requested posts can match, so check each of those posts.
+		foreach ( array_unique( array_filter( array_map( 'intval', (array) $prepared_args['post__in'] ) ) ) as $post_id ) {
+			if ( ! pmpro_can_read_post_comments( $post_id ) ) {
+				$hidden_post_ids[] = $post_id;
+			}
+		}
+	} else {
+		/*
+		 * Running pmpro_has_membership_access() on every restricted post is too slow on large sites,
+		 * so check the level restrictions directly, like pmpro_search_filter() does.
+		 */
+		$restrictions = $wpdb->get_results(
+			"SELECT mp.page_id AS post_id, mp.membership_id
+			FROM {$wpdb->pmpro_memberships_pages} mp
+			WHERE EXISTS( SELECT 1 FROM {$wpdb->comments} c WHERE c.comment_post_ID = mp.page_id )
+			UNION
+			SELECT tr.object_id AS post_id, mc.membership_id
+			FROM {$wpdb->pmpro_memberships_categories} mc
+			INNER JOIN {$wpdb->pmpro_membership_levels} ml ON ml.id = mc.membership_id
+			INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = mc.category_id
+			INNER JOIN {$wpdb->term_relationships} tr ON tr.term_taxonomy_id = tt.term_taxonomy_id
+			WHERE EXISTS( SELECT 1 FROM {$wpdb->comments} c WHERE c.comment_post_ID = tr.object_id )"
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Only table names from $wpdb are interpolated.
+
+		$user_level_ids = array();
+		if ( is_user_logged_in() ) {
+			$user_levels    = pmpro_getMembershipLevelsForUser( get_current_user_id() );
+			$user_level_ids = empty( $user_levels ) ? array() : array_map( 'intval', wp_list_pluck( $user_levels, 'id' ) );
+		}
+
+		// Hide posts that are restricted to levels the user doesn't have.
+		$restricted_post_ids = array();
+		$unlocked_post_ids   = array();
+		foreach ( $restrictions as $restriction ) {
+			$restricted_post_ids[ (int) $restriction->post_id ] = true;
+			if ( in_array( (int) $restriction->membership_id, $user_level_ids, true ) ) {
+				$unlocked_post_ids[ (int) $restriction->post_id ] = true;
+			}
+		}
+		$hidden_post_ids = array_keys( array_diff_key( $restricted_post_ids, $unlocked_post_ids ) );
+
+		// Users who can edit a post can read its comments.
+		if ( ! empty( $hidden_post_ids ) && current_user_can( 'edit_posts' ) ) {
+			_prime_post_caches( $hidden_post_ids, false, false );
+			foreach ( $hidden_post_ids as $key => $post_id ) {
+				if ( current_user_can( 'edit_post', $post_id ) ) {
+					unset( $hidden_post_ids[ $key ] );
+				}
+			}
+			$hidden_post_ids = array_values( $hidden_post_ids );
+		}
+	}
+
+	if ( ! empty( $hidden_post_ids ) ) {
+		$prepared_args['post__not_in'] = array_merge( empty( $prepared_args['post__not_in'] ) ? array() : (array) $prepared_args['post__not_in'], $hidden_post_ids );
+	}
+
+	return $prepared_args;
+}
+add_filter( 'rest_comment_query', 'pmpro_rest_comment_query', 10, 2 );
+
+/**
+ * Don't include comments on restricted posts in comment feeds.
+ *
+ * Comment feeds query comments directly instead of using WP_Comment_Query.
+ *
+ * @since 3.9.2
+ *
+ * @param WP_Post[] $posts The posts returned by the query.
+ * @param WP_Query  $query The query.
+ * @return WP_Post[]
+ */
+function pmpro_comment_feed_filter( $posts, $query ) {
+	if ( $query->is_comment_feed() && ! empty( $query->comments ) ) {
+		$query->comments      = pmpro_remove_restricted_comments( $query->comments );
+		$query->comment_count = count( $query->comments );
+	}
+
+	return $posts;
+}
+add_filter( 'the_posts', 'pmpro_comment_feed_filter', 10, 2 );
+
+/**
+ * Don't return a single comment on a restricted post from the REST API.
+ *
+ * The comments endpoint loads a single comment directly instead of using WP_Comment_Query.
+ *
+ * @since 3.9.2
+ *
+ * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response Result to send to the client.
+ * @param array                                            $handler  Route handler used for the request.
+ * @param WP_REST_Request                                  $request  Request used to generate the response.
+ * @return mixed
+ */
+function pmpro_rest_comment_filter( $response, $handler, $request ) {
+	if ( ! empty( $response ) ) {
+		return $response;
+	}
+
+	// Only check requests for a single comment.
+	if ( empty( $handler['callback'] ) || ! is_array( $handler['callback'] ) || ! $handler['callback'][0] instanceof WP_REST_Comments_Controller || 'get_item' !== $handler['callback'][1] ) {
+		return $response;
+	}
+
+	// Use the same comment ID the comments controller uses.
+	$comment = get_comment( (int) $request['id'] );
+	if ( empty( $comment ) || ! empty( pmpro_remove_restricted_comments( array( $comment ) ) ) ) {
+		return $response;
+	}
+
+	return new WP_Error( 'rest_cannot_read', __( 'Sorry, you are not allowed to read this comment.', 'paid-memberships-pro' ), array( 'status' => rest_authorization_required_code() ) );
+}
+add_filter( 'rest_request_before_callbacks', 'pmpro_rest_comment_filter', 10, 3 );
 
 //keep non-members from getting to certain pages (attachments, etc)
 function pmpro_hide_pages_redirect() {
@@ -502,7 +771,7 @@ function pmpro_hide_pages_redirect() {
 		if( $post->post_type == "attachment" ) {
 			//check if the user has access to the parent
 			if( ! pmpro_has_membership_access( $post->ID ) ) {
-				wp_redirect( pmpro_url( "levels" ) );
+				wp_redirect( pmpro_url( "levels" ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- pmpro_url() is filterable (e.g. Network Subsite points it at another domain) and is empty when the page is not set; wp_safe_redirect() would drop offsite targets and send members to wp-admin.
 				exit;
 			}
 		}

@@ -5,6 +5,10 @@
  * @since 2.3
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
  /**
   * Force login redirect to go to TML page instead.
   * @since 2.3
@@ -41,6 +45,7 @@ function pmpro_remove_frontend_login_hooks() {
 		remove_action( 'login_form_rp', 'pmpro_reset_password_redirect' );
 		remove_action( 'login_form_resetpass', 'pmpro_reset_password_redirect' );
 		remove_action( 'login_form_lostpassword', 'pmpro_lost_password_redirect' );
+		remove_action( 'template_redirect', 'pmpro_reset_password_key_to_cookie' );
 		remove_action( 'wp', 'pmpro_login_head' );
 		remove_action( 'login_init', 'pmpro_login_head' );
 	}
@@ -63,22 +68,22 @@ function pmpro_tml_login_head() {
 			$login_url = Theme_My_Login::get_page_link( 'login' ); // support < 7.x
 		}
 	
-		wp_redirect( $login_url );
+		wp_redirect( $login_url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Login URL comes from Theme My Login and its filters, which may point to a host not in allowed_redirect_hosts.
 		exit;
 	}
 
     if ( class_exists("Theme_My_Login") && method_exists('Theme_My_Login', 'is_tml_page') && (Theme_My_Login::is_tml_page("register") || Theme_My_Login::is_tml_page("login")) ||
     function_exists( 'tml_is_action' ) && ( tml_is_action( 'register' ) || tml_is_action( 'login' ) ) && $login_redirect ){
 
-        if ( isset($_REQUEST['action']) && $_REQUEST['action'] == "register" || 
-        isset($_REQUEST['registration']) && $_REQUEST['registration'] == "disabled"	||
+        if ( isset($_REQUEST['action']) && $_REQUEST['action'] == "register" || // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only. Only decides which page to redirect to; nothing is saved.
+        isset($_REQUEST['registration']) && $_REQUEST['registration'] == "disabled"	|| // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only. Only decides which page to redirect to; nothing is saved.
         !is_admin() && class_exists("Theme_My_Login") && method_exists('Theme_My_Login', 'is_tml_page') && Theme_My_Login::is_tml_page("register") ||
         function_exists( 'tml_is_action' ) && tml_is_action( 'register' ) ) {
 
             //redirect to levels page unless filter is set.
             $link = apply_filters( "pmpro_register_redirect", pmpro_url( "levels" ) );	
 			if ( ! empty( $link ) ) {
-				wp_redirect ( $link );
+				wp_redirect ( $link ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- The pmpro_register_redirect filter lets developers point registration elsewhere, including offsite.
 				exit;
 			} else {
 				return;	//don't redirect if pmpro_register_redirect filter returns false or a blank URL
@@ -87,9 +92,9 @@ function pmpro_tml_login_head() {
         }
 
 		// Redirect to frontend profile page.
-		if ( ! empty( $_REQUEST['action'] ) && $_REQUEST['action'] == "profile" && is_user_logged_in() ) {
+		if ( ! empty( $_REQUEST['action'] ) && $_REQUEST['action'] == "profile" && is_user_logged_in() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only. Only decides which page to redirect to; nothing is saved.
 			$link = get_permalink($GLOBALS['theme_my_login']->options->options['page_id']);								
-			wp_redirect($link);
+			wp_redirect($link); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- get_permalink() is filterable (e.g. per-language domains) and returns false if the TML page is unset; wp_safe_redirect() would send those to wp-admin instead.
 			exit;
 		}
     }

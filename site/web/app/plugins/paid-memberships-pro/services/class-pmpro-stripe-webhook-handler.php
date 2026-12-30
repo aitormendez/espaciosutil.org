@@ -3,6 +3,8 @@
  * Stripe webhook handler.
  */
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Queries PMPro custom tables and MySQL named locks; webhook processing must read current order state, not a cached copy.
+
 use Stripe\Invoice as Stripe_Invoice;
 use Stripe\Subscription as Stripe_Subscription;
 use Stripe\Charge as Stripe_Charge;
@@ -84,12 +86,14 @@ class PMPro_Stripe_Webhook_Handler {
 
 		global $pmpro_stripe_event;
 		$pmpro_stripe_event = null;
+		$retrieve_error = null;
 		
 		// Get the event through the API now.
 		if ( ! empty( $event_id ) ) {
 			try {
 				$pmpro_stripe_event = Stripe_Event::retrieve( $event_id );
 			} catch ( Exception $e ) {
+				$retrieve_error = $e;
 				$logstr .= 'Could not find an event with ID #' . $event_id . '. ' . $e->getMessage();
 
 				/**
@@ -120,6 +124,18 @@ class PMPro_Stripe_Webhook_Handler {
 				$logstr .= 'No event ID given.';
 			}
 
+			if ( ! empty( $retrieve_error ) && self::is_retryable_retrieve_error( $retrieve_error ) ) {
+				if ( ! $scheduled_request ) {
+					// If the error may go away, answer 503 so that Stripe sends the event again.
+					status_header( 503 );
+				} else {
+					// Stripe got a 200 when the event was queued, so it won't send the event again. Run again later.
+					$logstr .= self::reschedule_event( $event_id, $livemode );
+				}
+			} elseif ( $scheduled_request && ! empty( $event_id ) ) {
+				delete_transient( self::retrieve_attempts_key( $event_id ) );
+			}
+
 			pmpro_unhandled_webhook( 'stripe' );
 			self::result( $logstr, $echo_output );
 			return;
@@ -128,6 +144,8 @@ class PMPro_Stripe_Webhook_Handler {
 		// Send a 200 HTTP response to Stripe to avoid timeout.
 		if ( ! $scheduled_request ) {
 			pmpro_send_200_http_response();
+		} else {
+			delete_transient( self::retrieve_attempts_key( $pmpro_stripe_event->id ) );
 		}
 
 		// Log that we have successfully received a webhook from Stripe.
@@ -279,6 +297,12 @@ class PMPro_Stripe_Webhook_Handler {
 		// Make sure we have the invoice in the desired API version.
 		$invoice = Stripe_Invoice::retrieve( $pmpro_stripe_event->data->object->id );
 
+		// If the invoice has since been paid (e.g. the customer completed authentication), no action is required.
+		if ( 'paid' === $invoice->status ) {
+			$logstr .= 'Invoice ' . $invoice->id . ' has already been paid. No action required.';
+			return;
+		}
+
 		// Get the subscription ID for this invoice.
 		if ( ! empty( $invoice->parent->subscription_details->subscription ) ) {
 			$subscription_id = $invoice->parent->subscription_details->subscription;
@@ -335,21 +359,37 @@ class PMPro_Stripe_Webhook_Handler {
 		$invoice = null;
 
 		// Make sure we have the charge in the desired API version.
-		$charge = Stripe_Charge::retrieve( $pmpro_stripe_event->data->object->id );
+		try {
+			$charge = Stripe_Charge::retrieve( $pmpro_stripe_event->data->object->id );
+		} catch ( Exception $e ) {
+			$logstr .= 'Error retrieving charge ' . $pmpro_stripe_event->data->object->id . ' from Stripe: ' . $e->getMessage() . '. No action taken for failed payment.';
+			return;
+		}
 
 		// Get the invoice for this charge if it exists.
 		if ( ! empty( $charge->payment_intent ) ) {
-			$invoice_payment = \Stripe\InvoicePayment::all(
-				array(
-					'payment' => array(
-						'type'           => 'payment_intent',
-						'payment_intent' => $charge->payment_intent,
-					),
-					'expand'  => array(
-						'data.invoice',
-					),
-				)
-			);
+			// Another plugin may have loaded a version of the Stripe library that predates the InvoicePayment class.
+			if ( ! class_exists( '\Stripe\InvoicePayment' ) ) {
+				$logstr .= 'The loaded Stripe library does not provide the \Stripe\InvoicePayment class, so we could not get the invoice for failed charge ' . $charge->id . '. No action taken for failed payment.';
+				return;
+			}
+
+			try {
+				$invoice_payment = \Stripe\InvoicePayment::all(
+					array(
+						'payment' => array(
+							'type'           => 'payment_intent',
+							'payment_intent' => $charge->payment_intent,
+						),
+						'expand'  => array(
+							'data.invoice',
+						),
+					)
+				);
+			} catch ( Exception $e ) {
+				$logstr .= 'Error retrieving invoice payments for failed charge ' . $charge->id . ': ' . $e->getMessage() . '. No action taken for failed payment.';
+				return;
+			}
 			// Using data[0] as only one invoice payment should match a search passing a specific payment intent ID.
 			$invoice = empty( $invoice_payment->data[0]->invoice ) ? null : $invoice_payment->data[0]->invoice;
 		}
@@ -357,6 +397,12 @@ class PMPro_Stripe_Webhook_Handler {
 		// If we don't have an invoice, bail.
 		if ( empty( $invoice ) ) {
 			$logstr .= 'Could not find an invoice for failed charge ' . $charge->id . '.';
+			return;
+		}
+
+		// If the invoice has since been paid (e.g. the customer retried with another card), this failure is stale.
+		if ( 'paid' === $invoice->status ) {
+			$logstr .= 'Invoice ' . $invoice->id . ' has already been paid. No action taken for failed charge ' . $charge->id . '.';
 			return;
 		}
 
@@ -403,7 +449,12 @@ class PMPro_Stripe_Webhook_Handler {
 	 */
 	private static function handle_charge_refunded( $pmpro_stripe_event, &$logstr ) {
 		// Make sure we have the charge in the desired API version.
-		$charge = Stripe_Charge::retrieve( $pmpro_stripe_event->data->object->id );
+		try {
+			$charge = Stripe_Charge::retrieve( $pmpro_stripe_event->data->object->id );
+		} catch ( Exception $e ) {
+			$logstr .= 'Error retrieving charge ' . $pmpro_stripe_event->data->object->id . ' from Stripe: ' . $e->getMessage() . '. No action taken for refunded charge.';
+			return;
+		}
 
 		$payment_transaction_id = $charge->id;
 		$morder = new MemberOrder();
@@ -411,18 +462,31 @@ class PMPro_Stripe_Webhook_Handler {
 
 		// Initial payment orders are stored using the invoice ID, so check that value too.
 		if ( empty( $morder->id ) && ! empty( $charge->payment_intent ) ) {
-			// Get the invoice for this charge if it exists.
-			$invoice_payment = \Stripe\InvoicePayment::all(
-				array(
-					'payment' => array(
-						'type'           => 'payment_intent',
-						'payment_intent' => $charge->payment_intent,
-					),
-				)
-			);
-			// Using data[0] as only one invoice payment should match a search passing a specific payment intent ID.
-			$payment_transaction_id = empty( $invoice_payment->data[0]->invoice ) ? null : $invoice_payment->data[0]->invoice;
-			$morder->getMemberOrderByPaymentTransactionID( $payment_transaction_id );
+			// Older copies of the Stripe library loaded by another plugin may not include the InvoicePayment class.
+			if ( ! class_exists( '\Stripe\InvoicePayment' ) ) {
+				$logstr .= 'The loaded Stripe library does not provide the \Stripe\InvoicePayment class, so we could not look up the invoice for refunded charge ' . $charge->id . '. ';
+			} else {
+				// Get the invoice for this charge if it exists.
+				try {
+					$invoice_payment = \Stripe\InvoicePayment::all(
+						array(
+							'payment' => array(
+								'type'           => 'payment_intent',
+								'payment_intent' => $charge->payment_intent,
+							),
+						)
+					);
+				} catch ( Exception $e ) {
+					$logstr .= 'Error retrieving invoice payments for refunded charge ' . $charge->id . ': ' . $e->getMessage() . '. ';
+					$invoice_payment = null;
+				}
+
+				if ( ! empty( $invoice_payment ) ) {
+					// Using data[0] as only one invoice payment should match a search passing a specific payment intent ID.
+					$payment_transaction_id = empty( $invoice_payment->data[0]->invoice ) ? null : $invoice_payment->data[0]->invoice;
+					$morder->getMemberOrderByPaymentTransactionID( $payment_transaction_id );
+				}
+			}
 		}
 
 		// We've got the right order.
@@ -555,16 +619,19 @@ class PMPro_Stripe_Webhook_Handler {
 			}
 
 			// Remove any application fee on the subscription. We will add it to individual invoices when they're created.
-			try {
-				Stripe_Subscription::update(
-					$checkout_session->subscription,
-					array(
-						'application_fee_percent' => 0,
-					)
-				);
-				$logstr .= 'Updated application fee for subscription ' . $checkout_session->subscription . ' to 0%.';
-			} catch ( Exception $e ) {
-				$logstr .= 'Could not update application fee for subscription ' . $checkout_session->subscription . '. ' . $e->getMessage();
+			// Application fees only exist for Connect accounts, so skip this when using API keys.
+			if ( ! PMProGateway_stripe::using_api_keys() ) {
+				try {
+					Stripe_Subscription::update(
+						$checkout_session->subscription,
+						array(
+							'application_fee_percent' => 0,
+						)
+					);
+					$logstr .= 'Updated application fee for subscription ' . $checkout_session->subscription . ' to 0%.';
+				} catch ( Exception $e ) {
+					$logstr .= 'Could not update application fee for subscription ' . $checkout_session->subscription . '. ' . $e->getMessage();
+				}
 			}
 		}
 
@@ -679,6 +746,12 @@ class PMPro_Stripe_Webhook_Handler {
 			return;
 		}
 
+		// Application fees only exist for Connect accounts. Sites using API keys have nothing to update.
+		if ( $stripe->using_api_keys() ) {
+			$logstr .= 'Using API keys, so not updating application fees for subscription ' . $subscription_id . '.';
+			return;
+		}
+
 		// Remove the application fee on the subscription. We will add it to individual invoices when they're created.
 		try {
 			Stripe_Subscription::update(
@@ -703,12 +776,6 @@ class PMPro_Stripe_Webhook_Handler {
 			return;
 		}
 
-		// If the site is using API keys, we don't need to update the application fee.
-		if ( $stripe->using_api_keys() ) {
-			$logstr .= 'Using API keys, so not updating application fee for invoice ' . $invoice->id . '.';
-			return;
-		}
-
 		// Update the application fee on the invoice.
 		$application_fee = $stripe->get_application_fee_percentage();
 		try {
@@ -722,6 +789,89 @@ class PMPro_Stripe_Webhook_Handler {
 		} catch ( Exception $e ) {
 			$logstr .= 'Could not update application fee for invoice ' . $invoice->id . '. ' . $e->getMessage();
 		}
+	}
+
+	/**
+	 * Check whether the webhook should answer 503 after an error from retrieving the event, so that Stripe sends the event again.
+	 *
+	 * Connection errors, rate limits (429) and 5xx responses are usually temporary.
+	 *
+	 * 401 and 403 usually are not: they mean the API key was revoked or rolled, the Stripe Connect account was
+	 * disconnected, or the key belongs to another account or mode. They get a 503 as well, so the failure shows up
+	 * in Stripe (failed deliveries, retries for up to three days in live mode, emails about the failing endpoint)
+	 * instead of the event being dropped with a 200.
+	 *
+	 * In a scheduled run (async processing), the same errors schedule another run instead, a limited number of times.
+	 *
+	 * Other errors, such as a 404 for an event that does not exist in this Stripe account, are not retried.
+	 *
+	 * @since 3.9
+	 *
+	 * @param Exception $e The exception thrown while retrieving the event.
+	 * @return bool
+	 */
+	private static function is_retryable_retrieve_error( $e ) {
+		if ( ! $e instanceof \Stripe\Exception\ApiErrorException ) {
+			return false;
+		}
+
+		if ( $e instanceof \Stripe\Exception\ApiConnectionException ) {
+			return true;
+		}
+
+		$status = (int) $e->getHttpStatus();
+		return $status >= 500 || in_array( $status, array( 401, 403, 429 ), true );
+	}
+
+	/**
+	 * Schedule another run for a queued event whose retrieval failed with a retryable error.
+	 *
+	 * Waits 5, 10, 20, 40 and 80 minutes between runs, then gives up. The retry uses the same
+	 * action arguments as the original task, so a redelivery from Stripe that arrives while a retry
+	 * is pending is not queued a second time. The attempt count is kept in a transient.
+	 *
+	 * @since 3.9
+	 *
+	 * @param string $event_id Stripe event ID.
+	 * @param bool   $livemode Whether the event was live mode.
+	 * @return string Text for the webhook log.
+	 */
+	private static function reschedule_event( $event_id, $livemode ) {
+		$max_retries = 5;
+		$key         = self::retrieve_attempts_key( $event_id );
+		$retries     = (int) get_transient( $key );
+
+		if ( $retries >= $max_retries ) {
+			delete_transient( $key );
+			return ' Not retrying: ' . ( $retries + 1 ) . ' scheduled runs could not retrieve the event.';
+		}
+
+		$delay     = 5 * MINUTE_IN_SECONDS * pow( 2, $retries );
+		$action_id = PMPro_Action_Scheduler::instance()->maybe_add_task(
+			'pmpro_stripe_webhook_process_scheduled_event',
+			array( $event_id, $livemode ),
+			'pmpro_async_tasks',
+			time() + $delay
+		);
+
+		if ( empty( $action_id ) ) {
+			return ' Not scheduling another run: one is already pending for this event.';
+		}
+
+		set_transient( $key, $retries + 1, DAY_IN_SECONDS );
+		return ' Scheduled another run in ' . ( $delay / MINUTE_IN_SECONDS ) . ' minutes (retry ' . ( $retries + 1 ) . ' of ' . $max_retries . ').';
+	}
+
+	/**
+	 * Get the transient key that counts scheduled retries for an event.
+	 *
+	 * @since 3.9
+	 *
+	 * @param string $event_id Stripe event ID.
+	 * @return string
+	 */
+	private static function retrieve_attempts_key( $event_id ) {
+		return 'pmpro_stripe_webhook_retries_' . md5( $event_id );
 	}
 
 	/**

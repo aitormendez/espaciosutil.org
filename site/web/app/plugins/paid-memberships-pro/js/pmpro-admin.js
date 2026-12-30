@@ -608,6 +608,9 @@ function pmpro_userfields_prep_click_events() {
 		if (jQuery.inArray(fieldtype, defaulttypes) > -1) {
 			fielddefault.show();
 		}
+
+		// Show the date format hint for the default value on date fields.
+		fielddefault.find('.pmpro_userfield-field-setting_default-date-hint').toggle(fieldtype === 'date');
 	});
 
 	// Suggest name after leaving label field.
@@ -1585,7 +1588,9 @@ jQuery(document).ready(function ($) {
 	}
 
 	function startExport($btn){
-		if(($btn.attr('data-status')||'idle') !== 'idle'){ return; }
+		// Allow starting from idle or retrying after an error.
+		var currentStatus = $btn.attr('data-status') || 'idle';
+		if(currentStatus !== 'idle' && currentStatus !== 'error' && currentStatus !== 'error_start'){ return; }
 		var type = $btn.data('type') || 'members';
 		var filters = $btn.data('filters') || {};
 		if (typeof filters === 'string') { try { filters = JSON.parse(filters); } catch(e){ filters = {}; } }
@@ -1599,8 +1604,12 @@ jQuery(document).ready(function ($) {
 			headers: { 'Content-Type':'application/json', 'X-WP-Nonce': nonce },
 			body: JSON.stringify(payload)
 		}).then(function(r){ return r.json(); }).then(function(data){
-			if(data && data.error){
+			// PMPro returns { error }; WordPress REST errors (e.g. expired nonce) return { code, message }.
+			var errorMessage = data && ( data.error || ( data.code && data.message ) );
+			if(errorMessage){
 				setButtonStateKey($btn, 'error_start');
+				// Show the server's message (e.g. no records match the current filters).
+				if(typeof errorMessage === 'string'){ $btn.text(errorMessage); }
 				return;
 			}
 			$btn.attr('data-export-id', data.export_id || '');
@@ -1675,8 +1684,12 @@ jQuery(document).ready(function ($) {
 		var statusUrlBase = $btn.data('statusUrl') || ($btn.data('status-url')) || (window.wpApiSettings && wpApiSettings.root ? (wpApiSettings.root + 'pmpro/v1/export/status') : null);
 		var nonce = $btn.data('nonce') || (window.wpApiSettings && wpApiSettings.nonce);
 		if(!statusUrlBase || !nonce){ return; }
+		// Only resume an export that was started with this page's filters.
+		var filters = $btn.data('filters') || {};
+		if (typeof filters === 'string') { try { filters = JSON.parse(filters); } catch(e){ filters = {}; } }
 		var url = new URL(statusUrlBase);
 		url.searchParams.set('type', type);
+		url.searchParams.set('filters', JSON.stringify(filters));
 		fetch(url.toString(), { headers: { 'X-WP-Nonce': nonce } })
 			.then(function(r){ return r.json(); })
 			.then(function(data){
@@ -1960,3 +1973,121 @@ jQuery(document).ready(function($) {
 	// Optionally improve first render robustness: recalc after layout is stable
 	setTimeout(pmproqsUpdateSelectWidth, 0);
 });
+
+/**
+ * Checklist "Select: All | None" controls for pmpro_build_settings_field() checklist fields.
+ *
+ * Delegated so it works for any checklist on the page. Each control toggles every checkbox within
+ * its own .pmpro_checkbox_list wrapper. Replaces the old per-checklist inline <script> blocks.
+ */
+jQuery( function ( $ ) {
+	$( document ).on( 'click', '[data-pmpro-check-all]', function ( e ) {
+		e.preventDefault();
+		$( this ).closest( '.pmpro_checkbox_list' ).find( 'input[type="checkbox"]' ).prop( 'checked', true );
+	} );
+	$( document ).on( 'click', '[data-pmpro-check-none]', function ( e ) {
+		e.preventDefault();
+		$( this ).closest( '.pmpro_checkbox_list' ).find( 'input[type="checkbox"]' ).prop( 'checked', false );
+	} );
+} );
+
+/**
+ * Declarative field visibility for pmpro_build_settings_field() `depends`.
+ *
+ * Any element with data-pmpro-depends (a JSON array of conditions) is shown/hidden based on the
+ * live state of the inputs it references. Conditions are ANDed by default; add
+ * data-pmpro-depends-or="1" for OR. Condition shapes:
+ *   { "id": "some_input_id", "checked": true }               // checkbox/radio checked state
+ *   { "id": "some_input_id", "value": "stripe" }             // input/select value equals
+ *   { "id": "some_input_id", "value": ["stripe", "check"] }  // input/select value is one of these
+ */
+jQuery( function ( $ ) {
+	function pmproDependsConditionMet( cond ) {
+		var el = document.getElementById( cond.id );
+		if ( ! el ) {
+			return false;
+		}
+		if ( typeof cond.checked !== 'undefined' ) {
+			return !! el.checked === !! cond.checked;
+		}
+		var val = ( el.type === 'checkbox' || el.type === 'radio' ) ? ( el.checked ? el.value : '' ) : el.value;
+		if ( Array.isArray( cond.value ) ) {
+			return cond.value.map( String ).indexOf( String( val ) ) !== -1;
+		}
+		return String( val ) === String( cond.value );
+	}
+
+	function pmproApplyDepends() {
+		$( '[data-pmpro-depends]' ).each( function () {
+			var conditions;
+			try {
+				conditions = JSON.parse( this.getAttribute( 'data-pmpro-depends' ) );
+			} catch ( e ) {
+				return;
+			}
+			if ( ! Array.isArray( conditions ) || ! conditions.length ) {
+				return;
+			}
+			var useOr   = this.getAttribute( 'data-pmpro-depends-or' ) === '1';
+			var visible = useOr ? conditions.some( pmproDependsConditionMet ) : conditions.every( pmproDependsConditionMet );
+			$( this ).toggleClass( 'pmpro-hidden', ! visible );
+		} );
+	}
+
+	// Re-evaluate when any control changes, and once on load to correct the initial state. The
+	// 'input' event keeps text and textarea conditions responsive as the user types, since those
+	// controls only fire 'change' on blur. Code that sets a value programmatically should
+	// .trigger( 'change' ) so dependent elements update.
+	$( document ).on( 'change input', 'input, select, textarea', pmproApplyDepends );
+	pmproApplyDepends();
+} );
+
+/**
+ * Copy-to-clipboard buttons output by pmpro_get_copy_button().
+ */
+jQuery( function ( $ ) {
+	// The Clipboard API is only available in secure contexts (HTTPS or localhost).
+	function pmproCopyWithTextarea( text, button ) {
+		var textarea = document.createElement( 'textarea' );
+		var copied = false;
+		textarea.value = text;
+		textarea.setAttribute( 'readonly', '' );
+		textarea.style.position = 'fixed';
+		textarea.style.opacity = '0';
+		document.body.appendChild( textarea );
+		textarea.select();
+		try {
+			copied = document.execCommand( 'copy' );
+		} catch ( e ) {
+			copied = false;
+		}
+		document.body.removeChild( textarea );
+		button.focus();
+		return copied ? Promise.resolve() : Promise.reject();
+	}
+
+	$( document ).on( 'click', '.pmpro_copy_button', function () {
+		var button = this;
+		var text = button.getAttribute( 'data-pmpro-copy' );
+		var copy;
+
+		if ( navigator.clipboard && window.isSecureContext ) {
+			copy = navigator.clipboard.writeText( text ).catch( function () {
+				return pmproCopyWithTextarea( text, button );
+			} );
+		} else {
+			copy = pmproCopyWithTextarea( text, button );
+		}
+
+		copy.then( function () {
+			button.classList.add( 'is-copied' );
+			wp.a11y.speak( pmpro.copy_success_text );
+			clearTimeout( button.pmproCopyTimer );
+			button.pmproCopyTimer = setTimeout( function () {
+				button.classList.remove( 'is-copied' );
+			}, 2000 );
+		}, function () {
+			wp.a11y.speak( pmpro.copy_failed_text, 'assertive' );
+		} );
+	} );
+} );

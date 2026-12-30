@@ -2,7 +2,7 @@
 
 /**
  * Plugin Name: Espacio Sutil — PMPro es_ES
- * Description: Catálogo reproducible y acotado a Paid Memberships Pro 3.8.6.
+ * Description: Catálogo reproducible y acotado a Paid Memberships Pro 3.8.6 y 3.9.5.
  * License: GPL-2.0-only
  */
 
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
 function espaciosutil_pmpro_translation_file(string $file, string $domain, string $locale): string
 {
     if ($domain !== 'paid-memberships-pro' || $locale !== 'es_ES'
-        || !defined('PMPRO_VERSION') || PMPRO_VERSION !== '3.8.6') {
+        || !defined('PMPRO_VERSION') || !in_array(PMPRO_VERSION, ['3.8.6', '3.9.5'], true)) {
         return $file;
     }
 

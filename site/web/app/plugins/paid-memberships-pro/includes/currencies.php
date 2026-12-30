@@ -1,4 +1,8 @@
 <?php
+	if ( ! defined( 'ABSPATH' ) ) {
+		exit;
+	}
+
 	global $pmpro_currencies, $pmpro_default_currency;
 	
 	$pmpro_default_currency = apply_filters("pmpro_default_currency", "USD");
@@ -18,7 +22,7 @@
 		'ALL' => array(
 			'name' => __('Albanian Lek (Lekë)', 'paid-memberships-pro' ),
 			'symbol' => '&nbsp;Lek',
-			'decimals' => 0,
+			'decimals' => 2,
 			'thousands_separator' => ',',
 			'decimal_separator' => '.',
 			'position' => 'right',
@@ -107,7 +111,7 @@
 			),
 		'ZAR' => array(
 			'name' => __('South African Rand (R)', 'paid-memberships-pro' ),
-			'symbol' => 'R ',
+			'symbol' => 'R',
 			'position' => 'left'
 		),			
 		'KRW' => array(
@@ -121,7 +125,7 @@
 		'TRY' => __('Turkish Lira', 'paid-memberships-pro' ),
 		'UAH' => array(
 			'name' => __('Ukrainian Hryvnia (&#8372;)', 'paid-memberships-pro' ),
-			'decimals' => 0,
+			'decimals' => 2,
 			'thousands_separator' => '',
 			'decimal_separator' => ',',
 			'symbol' => '&#8372;',

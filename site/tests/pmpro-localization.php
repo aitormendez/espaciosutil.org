@@ -20,7 +20,7 @@ function check($ok, string $message): void
     }
 }
 require $wp . '/wp-includes/version.php';
-check($wp_version === '7.1.2', 'La prueba requiere los fuentes de WordPress 7.1.2.');
+check($wp_version === '7.1.5', 'La prueba requiere los fuentes de WordPress 7.1.5.');
 define('ABSPATH', $wp . '/');
 define('WPINC', 'wp-includes');
 define('WP_LANG_DIR', $scratch . '/pmpro-l10n-fixture');
@@ -68,8 +68,8 @@ require $root . '/site/web/app/mu-plugins/espaciosutil-pmpro-localization.php';
 $domain = 'paid-memberships-pro';
 $fixture = WP_LANG_DIR . '/plugins/paid-memberships-pro-es_ES.mo';
 check(apply_filters('load_translation_file', $fixture, $domain, 'es_ES') === $fixture, 'Plugin inactivo debe quedar intacto');
-check(str_contains(file_get_contents($pmpro . '/paid-memberships-pro.php'), "define( 'PMPRO_VERSION', '3.8.6' )"), 'Fuentes PMPro incorrectos');
-define('PMPRO_VERSION', '3.8.6');
+check(str_contains(file_get_contents($pmpro . '/paid-memberships-pro.php'), "define( 'PMPRO_VERSION', '3.9.5' )"), 'Fuentes PMPro incorrectos');
+define('PMPRO_VERSION', '3.9.5');
 $official = new MO();
 $official->import_from_file($dir . '/upstream/official-es_ES.mo');
 $official->export_to_file($fixture);
@@ -100,6 +100,9 @@ load_textdomain($domain, $fixture, 'es_ES');
 
 $pot = new PO();
 $pot->import_from_file($dir . '/upstream/pmpro-3.8.6-extracted.pot');
+$delta = new PO();
+check($delta->import_from_file($dir . '/upstream/pmpro-3.9.5-delta.pot'), 'Delta de PMPro legible');
+$pot->entries += $delta->entries;
 $mo = new MO();
 check($mo->import_from_file($root . '/site/web/app/mu-plugins/espaciosutil-pmpro-l10n/paid-memberships-pro-es_ES.mo'), 'MO legible');
 function tokens(string $s): array
@@ -165,12 +168,16 @@ foreach ($slugs as $slug) {
     $subject = $class::get_default_subject();
     $body = $class::get_default_body();
     check(!str_contains($body, 'Your membership') && !str_contains($body, 'Log in to'), 'Cuerpo inglés: ' . $slug);
+    if ($slug === 'billing-failure') {
+        check(str_contains($body, 'No se ha podido cobrar'), 'Cuerpo español del cobro fallido');
+        check(str_contains($body, '{{ billing_update_url }}'), 'Enlace directo de facturación');
+    }
     $samples[$slug] = ['subject' => $subject, 'body' => $body];
 }
 file_put_contents($scratch . '/pmpro-email-defaults.json', json_encode($samples, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
 unlink($fixture);
 unlink($phpFixture);
 echo "PASS: $count claves críticas; tokens, printf, HTML, plurales, contexto, hashes.\n";
-echo "PASS: WP $wp_version hooks/l10n + init real PMPro 3.8.6; MO global/local/PHP y recarga; aislamiento de dominio/locale.\n";
+echo "PASS: WP $wp_version hooks/l10n + init real PMPro 3.9.5; MO global/local/PHP y recarga; aislamiento de dominio/locale.\n";
 echo "PASS: 16 asuntos/cuerpos por métodos upstream. Sin BD, bootstrap WP, render Liquid completo, FPM, envío ni transacción.\n";
 echo sprintf(__('Page %s', $domain), '2') . "\n" . __('You have already used the discount code provided.', $domain) . "\n";

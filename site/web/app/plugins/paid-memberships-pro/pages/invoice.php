@@ -10,6 +10,10 @@
  *
  * @author Paid Memberships Pro
  */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 ?>
 <div class="<?php echo esc_attr( pmpro_get_element_class( 'pmpro' ) ); ?>">
 	<?php
@@ -190,8 +194,10 @@
 										$pmpro_invoice->billing->country,
 										$pmpro_invoice->billing->phone
 									);
-								} else {
+								} elseif ( ! empty( $pmpro_invoice->user ) ) {
 									$pmpro_order_single_meta['bill_to']['value'] = $pmpro_invoice->user->display_name . '<br />' . $pmpro_invoice->user->user_email;
+								} else {
+									$pmpro_order_single_meta['bill_to']['value'] = '[' . esc_html__( 'deleted', 'paid-memberships-pro' ) . ']';
 								}
 
 								/**
@@ -323,7 +329,7 @@
 											);
 										?>
 										<?php
-											if ( ! empty( $pmpro_invoice->billing->name ) ) {
+											if ( ! empty( $pmpro_invoice->billing->name ) && ! empty( $pmpro_invoice->user ) ) {
 												echo '<p>' . esc_html(
 													sprintf(
 														// translators: 1: user display name, 2: user email
