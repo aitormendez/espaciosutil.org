@@ -7,6 +7,10 @@
  * @var object $level
  * @var MemberOrder $order
  */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -140,8 +144,10 @@
 						$order->billing->country,
 						$order->billing->phone
 					);
-				} else {
+				} elseif ( ! empty( $order->user ) ) {
 					$pmpro_order_single_meta['bill_to']['value'] = $order->user->display_name . '<br />' . $order->user->user_email;
+				} else {
+					$pmpro_order_single_meta['bill_to']['value'] = '[' . esc_html__( 'deleted', 'paid-memberships-pro' ) . ']';
 				}
 			}
 
@@ -189,7 +195,7 @@
 							);
 						?>
 						<?php
-							if ( ! empty( $order->billing->name ) ) {
+							if ( ! empty( $order->billing->name ) && ! empty( $order->user ) ) {
 								echo '<p>' . esc_html(
 									sprintf(
 										// translators: 1: user display name, 2: user email

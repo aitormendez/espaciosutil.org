@@ -1,10 +1,17 @@
 <?php
-/**
- * Enqueue frontend JavaScript and CSS
- */
-function pmpro_enqueue_scripts() {
-	global $pmpro_level, $pmpro_pages;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
+/**
+ * Enqueue the frontend base and style variation stylesheets.
+ *
+ * Used on the frontend and in the block editor, so blocks that render
+ * PMPro markup look the same in both.
+ *
+ * @since 3.9.2
+ */
+function pmpro_enqueue_frontend_styles() {
 	// Load the base stylesheet.
 	wp_enqueue_style( 'pmpro_frontend_base', plugins_url( 'css/frontend/base.css', dirname(__FILE__) ), array(), PMPRO_VERSION, 'all' );
 
@@ -20,6 +27,15 @@ function pmpro_enqueue_scripts() {
 	if ( is_rtl() ) {
 		wp_enqueue_style( 'pmpro_frontend_base_rtl', plugins_url( 'css/frontend/base-rtl.css', dirname(__FILE__) ), array(), PMPRO_VERSION, 'screen' );
 	}
+}
+
+/**
+ * Enqueue frontend JavaScript and CSS
+ */
+function pmpro_enqueue_scripts() {
+	global $pmpro_level, $pmpro_pages;
+
+	pmpro_enqueue_frontend_styles();
 
 	// Checkout page JS
 	if ( pmpro_is_checkout() ) {
@@ -35,11 +51,12 @@ function pmpro_enqueue_scripts() {
 				'ajaxurl' => admin_url( 'admin-ajax.php' ),
 				'ajax_timeout' => apply_filters( 'pmpro_ajax_timeout', 5000, 'applydiscountcode' ),
 				'show_discount_code' => pmpro_show_discount_code(),
-				'discount_code_passed_in' => !empty( $_REQUEST['pmpro_discount_code'] ) && !empty( $_REQUEST['discount_code'] ),
+				'discount_code_passed_in' => !empty( $_REQUEST['pmpro_discount_code'] ) && !empty( $_REQUEST['discount_code'] ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
 				'sensitiveCheckoutRequestVars' => pmpro_get_sensitive_checkout_request_vars(),
 				'update_nonce' => apply_filters( 'pmpro_update_nonce_at_checkout', false ),
 				'hide_password_text' =>  __( 'Hide Password', 'paid-memberships-pro' ),
 				'show_password_text' =>  __( 'Show Password', 'paid-memberships-pro' ),
+				'discount_code_empty_text' => __( 'Please enter a discount code to apply.', 'paid-memberships-pro' ),
 			)
 		);
 		wp_enqueue_script( 'pmpro_checkout' );
@@ -48,12 +65,12 @@ function pmpro_enqueue_scripts() {
 	// Change Password page JS
 	$is_change_pass_page = ! empty( $pmpro_pages['member_profile_edit'] )
 							&& is_page( $pmpro_pages['member_profile_edit'] )
-							&& ! empty( $_REQUEST['view'] )
-							&& $_REQUEST['view'] === 'change-password';
+							&& ! empty( $_REQUEST['view'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
+							&& $_REQUEST['view'] === 'change-password'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
 	$is_reset_pass_page = ! empty( $pmpro_pages['login'] )
 							&& is_page( $pmpro_pages['login'] )
-							&& ! empty( $_REQUEST['action'] )
-							&& $_REQUEST['action'] === 'rp';
+							&& ! empty( $_REQUEST['action'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
+							&& $_REQUEST['action'] === 'rp'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
 		
 	if ( $is_change_pass_page || $is_reset_pass_page ) {
 		wp_register_script( 'pmpro_login',
@@ -89,7 +106,7 @@ function pmpro_enqueue_scripts() {
 
 	// Enqueue select2 on front end and user profiles
 	if( pmpro_is_checkout() || 
-		! empty( $_REQUEST['pmpro_level'] ) ||
+		! empty( $_REQUEST['pmpro_level'] ) || // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
 		! empty( $pmpro_level ) ||
 		( class_exists("Theme_My_Login") && method_exists('Theme_My_Login', 'is_tml_page') && Theme_My_Login::is_tml_page("profile") ) ||
 		( isset( $pmpro_pages['member_profile_edit'] ) && is_page( $pmpro_pages['member_profile_edit'] ) ) ) {
@@ -112,12 +129,17 @@ function pmpro_admin_enqueue_scripts() {
     wp_enqueue_script( 'select2' );
 
 
-    if ( ( isset( $_REQUEST['page'] ) && $_REQUEST['page'] == 'pmpro-wizard' ) && ( isset( $_REQUEST['step'] ) && $_REQUEST['step'] == 'done' ) ) {
+    if ( ( isset( $_REQUEST['page'] ) && $_REQUEST['page'] == 'pmpro-wizard' ) && ( isset( $_REQUEST['step'] ) && $_REQUEST['step'] == 'done' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
         wp_register_script( 'pmpro_confetti', plugins_url( 'js/pmpro-confetti.js', __DIR__ ), [
                 'jquery',
             ], PMPRO_VERSION );
 
         wp_enqueue_script( 'pmpro_confetti' );
+    }
+
+    // Load the media library for the level image selector on the Edit Level page.
+    if ( ( isset( $_REQUEST['page'] ) && $_REQUEST['page'] == 'pmpro-membershiplevels' ) && isset( $_REQUEST['edit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check of the current request to decide which scripts to enqueue.
+        wp_enqueue_media();
     }
    
 	$all_levels = pmpro_getAllLevels( true, true );
@@ -127,7 +149,7 @@ function pmpro_admin_enqueue_scripts() {
     // Enqueue pmpro-admin.js.
     wp_register_script( 'pmpro_admin',
                         plugins_url( 'js/pmpro-admin.js', dirname(__FILE__) ),
-                        array( 'jquery', 'jquery-ui-sortable', 'select2' ),
+                        array( 'jquery', 'jquery-ui-sortable', 'select2', 'wp-a11y' ),
                         PMPRO_VERSION );
 
     $all_levels = pmpro_getAllLevels( true, true );
@@ -163,6 +185,8 @@ function pmpro_admin_enqueue_scripts() {
 			'plugin_updated_successfully_text' => __( 'Plugin updated successfully.', 'paid-memberships-pro' ),
 			'rest_url' => esc_url( rest_url() ),
 			'nonce' => wp_create_nonce( 'wp_rest' ),
+			'copy_success_text' => __( 'Copied to clipboard.', 'paid-memberships-pro' ),
+			'copy_failed_text' => __( 'Copy failed. Select the text and copy it manually.', 'paid-memberships-pro' ),
 		)
 	);
 	wp_enqueue_script( 'pmpro_admin' );

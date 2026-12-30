@@ -216,6 +216,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 										<span class="pmpro-level_change-action-field">
 											<?php
 											$expiration_input_enddate = date( 'Y-m-d H:i', strtotime( '+1 year', current_time( 'timestamp' ) ) ); // Default to 1 year in the future.
+											$expiration_input_next_payment_date = null; // Only set for this level below; don't carry over from a previous level.
 											if ( ! empty( $shown_level->enddate ) ) {
 												// If the user's membership already has an end date, use that.
 												$expiration_input_enddate = date( 'Y-m-d H:i', $shown_level->enddate );
@@ -493,6 +494,21 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 		}
 	?>
 	<script>
+		// Reset the fields in a membership action row to the values they had when the page loaded.
+		function pmproResetMembershipActionRow( row ) {
+			row.find( 'input:checkbox, input:radio' ).prop( 'checked', function() {
+				return this.defaultChecked;
+			} );
+			// A select with no option marked selected falls back to its first option.
+			row.find( 'option' ).prop( 'selected', function() {
+				return this.defaultSelected;
+			} );
+			row.find( 'input:not(:checkbox, :radio), textarea' ).val( function() {
+				return this.defaultValue;
+			} );
+			row.find( '.pmpro_expires_checkbox' ).trigger( 'change' );
+		}
+
 		// Button to show edit membership.
 		jQuery('#pmpro-member-edit-memberships-panel a.pmpro-member-edit-level').on('click', function (event) {
 			event.preventDefault();
@@ -509,6 +525,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 		jQuery('#pmpro-member-edit-memberships-panel input[name="cancel-edit-level"]').on('click', function (event) {
 			event.preventDefault();
 			var currentRow = jQuery(this).closest('tr');
+			pmproResetMembershipActionRow( currentRow );
 			currentRow.prev('tr').show();
 			currentRow.closest('table').find('tfoot').show();
 			currentRow.hide();
@@ -534,6 +551,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 		jQuery('#pmpro-member-edit-memberships-panel input[name="cancel-cancel-level"]').on('click', function (event) {
 			event.preventDefault();
 			var currentRow = jQuery(this).closest('tr');
+			pmproResetMembershipActionRow( currentRow );
 			currentRow.prev('tr').prev('tr').show();
 			currentRow.closest('table').find('tfoot').show();
 			currentRow.hide();
@@ -570,6 +588,8 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 		// Button to cancel adding membership.
 		jQuery('#pmpro-member-edit-memberships-panel input[name="cancel-add-level"]').on('click', function (event) {
 			event.preventDefault();
+			var currentRow = jQuery(this).closest('tr');
+			pmproResetMembershipActionRow( currentRow );
 			var table = jQuery(this).closest('table');
 			table.find('thead').show();
 			table.find('tbody').show();
@@ -594,7 +614,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 	</script>
 	<?php
 		// Show all membership history for user.
-		$levelshistory = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $wpdb->pmpro_memberships_users WHERE user_id = %s ORDER BY id DESC", $user->ID ) );
+		$levelshistory = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $wpdb->pmpro_memberships_users WHERE user_id = %s ORDER BY id DESC", $user->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PMPro custom table; no WordPress API or object cache layer.
 
 		if ( $levelshistory ) { ?>
 			<div class="pmpro_section" data-visibility="hidden" data-activated="false">
@@ -673,6 +693,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 	 * @since 3.0
 	 */
 	public function save() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only called from pmpro_member_edit_save() in adminpages/member-edit.php after the pmpro_member_edit_saved_panel_nonce is verified.
 		global $wpdb;
 
 		if ( ! current_user_can( pmpro_get_edit_member_capability() ) ) {
@@ -696,7 +717,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 			}
 
 			// Get the data for the level to add.
-			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-add_level_to_group_' . $group_id ] ) ? null : $_REQUEST[ 'pmpro-member-edit-memberships-panel-add_level_to_group_' . $group_id ];
+			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-add_level_to_group_' . $group_id ] ) ? null : wp_unslash( $_REQUEST[ 'pmpro-member-edit-memberships-panel-add_level_to_group_' . $group_id ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with array_map( 'sanitize_text_field' ) below.
 			if ( empty( $level_data ) ) {
 				// At the very least, 'level_id' should be set.
 				pmpro_setMessage( __( 'Please pass level data to add.', 'paid-memberships-pro' ), 'pmpro_error' );
@@ -743,7 +764,11 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 							/* translators: %s is the order code. */
 							__( 'There was an error refunding order #%s. None of the submitted changes to this membership have been made. Please check the order notes for more information.', 'paid-memberships-pro' ),
 							$refund_order->code
-						) . ' <a href="' . esc_url( add_query_arg( array( 'page' => 'pmpro-orders', 'id' => $refund_order->id ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'View Order', 'paid-memberships-pro' ) . '</a>', 'pmpro_error'
+						) . ( ! empty( $refund_order->error ) ? ' ' . sprintf(
+							/* translators: %s is the error message returned by the gateway. */
+							__( 'Gateway error: %s', 'paid-memberships-pro' ),
+							esc_html( $refund_order->error )
+						) : '' ) . ' <a href="' . esc_url( add_query_arg( array( 'page' => 'pmpro-orders', 'id' => $refund_order->id ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'View Order', 'paid-memberships-pro' ) . '</a>', 'pmpro_error'
 					);
 					return;
 				}
@@ -801,7 +826,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 			}
 
 			// Get the data for the level to edit.
-			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-edit_level_' . $level_id ] ) ? null : $_REQUEST[ 'pmpro-member-edit-memberships-panel-edit_level_' . $level_id ];
+			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-edit_level_' . $level_id ] ) ? null : wp_unslash( $_REQUEST[ 'pmpro-member-edit-memberships-panel-edit_level_' . $level_id ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with array_map( 'sanitize_text_field' ) below.
 			if ( empty( $level_data ) ) {
 				// At the very least, 'expiration' should be set even if the checkbox is empty.
 				pmpro_setMessage( __( 'Please pass level data to edit.', 'paid-memberships-pro' ), 'pmpro_error' );
@@ -813,7 +838,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 
 			// Update the expiration date.
 			$expiration = ( ! empty( $level_data[ 'expires' ] ) && ! empty( $level_data[ 'expiration' ] ) ) ? $level_data[ 'expiration' ] : 'NULL';
-			$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->pmpro_memberships_users SET enddate = %s WHERE user_id = %d AND membership_id = %d AND status = 'active'", $expiration, $user->ID, $level_id ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->pmpro_memberships_users SET enddate = %s WHERE user_id = %d AND membership_id = %d AND status = 'active'", $expiration, $user->ID, $level_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PMPro custom table; no WordPress API or object cache layer.
 
 			// If the expiration query failed, set an error.
 			if ( $wpdb->last_error ) {
@@ -853,7 +878,7 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 			}
 
 			// Get the data for the level to cancel.
-			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-cancel_level_' . $level_id ] ) ? null : $_REQUEST[ 'pmpro-member-edit-memberships-panel-cancel_level_' . $level_id ];
+			$level_data = empty( $_REQUEST[ 'pmpro-member-edit-memberships-panel-cancel_level_' . $level_id ] ) ? null : wp_unslash( $_REQUEST[ 'pmpro-member-edit-memberships-panel-cancel_level_' . $level_id ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with array_map( 'sanitize_text_field' ) below.
 			if ( empty( $level_data ) ) {
 				// It is possible that no data is passed if the user is cancelling a level that has no subscription. In this case, we will just cancel the level.
 				$level_data = array();
@@ -880,7 +905,11 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 							/* translators: %s is the order code. */
 							__( 'There was an error refunding order #%s. None of the submitted changes to this membership have been made. Please check the order notes for more information.', 'paid-memberships-pro' ),
 							$refund_order->code
-						) . ' <a href="' . esc_url( add_query_arg( array( 'page' => 'pmpro-orders', 'id' => $refund_order->id ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'View Order', 'paid-memberships-pro' ) . '</a>', 'pmpro_error'
+						) . ( ! empty( $refund_order->error ) ? ' ' . sprintf(
+							/* translators: %s is the error message returned by the gateway. */
+							__( 'Gateway error: %s', 'paid-memberships-pro' ),
+							esc_html( $refund_order->error )
+						) : '' ) . ' <a href="' . esc_url( add_query_arg( array( 'page' => 'pmpro-orders', 'id' => $refund_order->id ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'View Order', 'paid-memberships-pro' ) . '</a>', 'pmpro_error'
 					);
 					return;
 				}
@@ -928,5 +957,6 @@ class PMPro_Member_Edit_Panel_Memberships extends PMPro_Member_Edit_Panel {
 		pmpro_clear_level_cache_for_user( $user->ID );
 
 		pmpro_setMessage( __( 'Memberships updated.', 'paid-memberships-pro' ), 'pmpro_success' );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	}
 }

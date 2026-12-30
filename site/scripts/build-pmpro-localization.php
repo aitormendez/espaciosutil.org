@@ -18,6 +18,12 @@ foreach ([[$pot, '/upstream/pmpro-3.8.6-extracted.pot'], [$official, '/upstream/
         throw new RuntimeException('No se puede importar ' . $file);
     }
 }
+$delta = new PO();
+if (!$delta->import_from_file($dir . '/upstream/pmpro-3.9.5-delta.pot')) {
+    throw new RuntimeException('No se puede importar el delta de PMPro 3.9.5');
+}
+$pot->entries += $delta->entries;
+
 $merged = new MO();
 $merged->set_headers($supplement->headers);
 foreach ([$official, $supplement] as $source) {
@@ -26,7 +32,7 @@ foreach ([$official, $supplement] as $source) {
             continue;
         }
         if ($source === $supplement && !isset($pot->entries[$key])) {
-            throw new RuntimeException('Clave ajena a 3.8.6: ' . $key);
+            throw new RuntimeException('Clave ajena a las versiones de PMPro admitidas: ' . $key);
         }
         $merged->entries[$key] = clone $entry;
     }
@@ -111,7 +117,7 @@ if (!$merged->export_to_file($target)) {
     throw new RuntimeException('No se puede escribir MO');
 }
 $hashes = [];
-foreach (['upstream/official-es_ES.po','upstream/official-es_ES.mo','upstream/pmpro-3.8.6-extracted.pot','upstream/coverage.csv','upstream/LICENSE-PMPro.txt','supplement-es_ES.po','inventory.csv'] as $path) {
+foreach (['upstream/official-es_ES.po','upstream/official-es_ES.mo','upstream/pmpro-3.8.6-extracted.pot','upstream/pmpro-3.9.5-delta.pot','upstream/coverage.csv','upstream/LICENSE-PMPro.txt','supplement-es_ES.po','inventory.csv'] as $path) {
     $hashes[$path] = hash_file('sha256', $dir . '/' . $path);
 }
 $hashes['../../site/web/app/mu-plugins/espaciosutil-pmpro-l10n/paid-memberships-pro-es_ES.mo'] = hash_file('sha256', $target);

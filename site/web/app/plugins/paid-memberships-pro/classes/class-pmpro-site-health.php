@@ -181,6 +181,10 @@ class PMPro_Site_Health {
 		foreach ( $membership_levels as &$membership_level ) {
 			$membership_level->meta = get_pmpro_membership_level_meta( $membership_level->id );
 
+			// Subscription delay and set expiration date settings are stored as options, not level meta.
+			$membership_level->subscription_delay  = get_option( 'pmpro_subscription_delay_' . $membership_level->id, '' );
+			$membership_level->set_expiration_date = get_option( 'pmprosed_' . $membership_level->id, '' );
+
 			$membership_level = apply_filters( 'pmpro_site_health_info_membership_level', $membership_level );
 		}
 
@@ -219,7 +223,7 @@ class PMPro_Site_Health {
 	public function get_discount_codes() {
 		global $wpdb;
 
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$wpdb->pmpro_discount_codes`" );
+		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$wpdb->pmpro_discount_codes`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Counts rows in a PMPro custom table for Site Health; no WordPress API or object cache layer.
 
 		// translators: %d: The total count of discount codes.
 		return sprintf( _n( '%d discount code', '%d discount codes', $count, 'paid-memberships-pro' ), $count );
@@ -235,7 +239,7 @@ class PMPro_Site_Health {
 	public function get_orders() {
 		global $wpdb;
 
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$wpdb->pmpro_membership_orders`" );
+		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$wpdb->pmpro_membership_orders`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Counts rows in a PMPro custom table for Site Health; no WordPress API or object cache layer.
 
 		// translators: %d: The total count of orders.
 		return sprintf( _n( '%d order', '%d orders', $count, 'paid-memberships-pro' ), $count );
@@ -270,6 +274,18 @@ class PMPro_Site_Health {
 
 			if ( defined( 'PMPRO_STRIPE_API_VERSION' ) ) {
 				$gateway_text .= ' (' . __( 'API Version', 'paid-memberships-pro' ) . ': ' . PMPRO_STRIPE_API_VERSION . ')';
+			}
+
+			$connection_test = PMProGateway_stripe::get_connection_test_results();
+			if ( ! empty( $connection_test ) ) {
+				$not_passed = array();
+				foreach ( $connection_test['results'] as $check => $result ) {
+					if ( 'pass' !== $result['status'] ) {
+						$not_passed[] = $check . ':' . $result['status'];
+					}
+				}
+				// translators: %1$s: "passed" or a comma-separated list of checks that did not pass. %2$s: The date of the last test.
+				$gateway_text .= ' (' . sprintf( __( 'Connection Test: %1$s on %2$s', 'paid-memberships-pro' ), empty( $not_passed ) ? __( 'passed', 'paid-memberships-pro' ) : implode( ', ', $not_passed ), gmdate( 'Y-m-d', (int) $connection_test['timestamp'] ) ) . ')';
 			}
 
 			if ( $legacy ) {

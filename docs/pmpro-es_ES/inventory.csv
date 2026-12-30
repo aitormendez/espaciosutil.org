@@ -1152,3 +1152,18 @@ required,"Interfaz de cuenta/facturación/cancelación/checkout y preenvío; inc
 required,"Interfaz de cuenta/facturación/cancelación/checkout y preenvío; incluye accesibilidad y formas plurales.",official/neutral,,"View All Orders &rarr;",,"Ver todos los pedidos →",shortcodes/pmpro_account.php:419
 required,"Interfaz de cuenta/facturación/cancelación/checkout y preenvío; incluye accesibilidad y formas plurales.",supplement,,"Please contact the site administrator for full order history.",,"Contacta con la administración del sitio para consultar el historial completo de pedidos.",shortcodes/pmpro_account.php:426
 required,"Interfaz de cuenta/facturación/cancelación/checkout y preenvío; incluye accesibilidad y formas plurales.",official/neutral,,"Member Links",,"Enlaces de miembros",shortcodes/pmpro_account.php:443
+required,"Asunto/cuerpo de respaldo de alta, factura, renovación, fallo, SCA, facturación o cancelación; BD/tema mantienen prioridad.",supplement,,"<p>The current subscription payment for level {{ membership_level_name }} at {{ sitename }} has failed.</p>
+
+<p>
+	<strong>Please click the following link to log in and update your billing information to avoid account suspension.</strong><br />
+	{{ billing_update_url }}
+</p>
+
+<p>Account: {{ display_name }} ({{ user_email }})</p>",,"<p>No se ha podido cobrar el pago de tu suscripción al nivel {{ membership_level_name }} en {{ sitename }}.</p>
+
+<p>
+	<strong>Accede al siguiente enlace y actualiza tus datos de facturación para evitar la suspensión de tu cuenta.</strong><br />
+	{{ billing_update_url }}
+</p>
+
+<p>Cuenta: {{ display_name }} ({{ user_email }})</p>",classes/email-templates/class-pmpro-email-template-billing-failure.php:87

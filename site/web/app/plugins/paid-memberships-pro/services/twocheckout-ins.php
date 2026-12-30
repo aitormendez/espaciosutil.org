@@ -7,6 +7,8 @@
 		exit;
 	}
 
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- 2Checkout INS/return requests come from the gateway and cannot carry a WordPress nonce. Every request is authenticated by pmpro_twocheckoutValidate() (MD5 hash check with the 2Checkout secret word) before any processing.
+
 	// Require TwoCheckout class
 	if(!class_exists("Twocheckout"))
 		require_once(PMPRO_DIR . "/includes/lib/Twocheckout/Twocheckout.php");
@@ -57,6 +59,9 @@
 		if( ! empty ( $morder ) && ! empty ( $morder->status ) && $morder->status === 'success' ) {
 			inslog( "Checkout was already processed (" . $morder->code . "). Ignoring this request." );
 		}
+		elseif ( ! pmpro_twocheckoutReturnMatchesOrder( $morder, $order_number, pmpro_getParam( 'total', 'REQUEST' ) ) ) {
+			inslog( "ERROR: The return for 2Checkout sale #" . $order_number . " does not match order (" . $morder->code . "). The order was not processed." );
+		}
 		elseif (pmpro_insChangeMembershipLevel( $order_number, $morder ) ) {
 			inslog( "Checkout processed (" . $morder->code . ") success!" );
 		}
@@ -80,6 +85,9 @@
 		if( ! empty ( $morder ) && ! empty ( $morder->status ) && $morder->status === 'success' ) {
 			inslog( "Checkout was already processed (" . $morder->code . "). Ignoring this request." );
 		}
+		elseif ( ! pmpro_twocheckoutNotificationMatchesOrder( $morder, $txn_id ) ) {
+			inslog( "ERROR: 2Checkout sale #" . $txn_id . " does not match order (" . $morder->code . "). The order was not processed." );
+		}
 		elseif (pmpro_insChangeMembershipLevel( $txn_id, $morder ) ) {
 			inslog( "Checkout processed (" . $morder->code . ") success!" );
 
@@ -102,7 +110,10 @@
 			$morder->getUser();
 
 			//update membership
-			if( pmpro_insChangeMembershipLevel( $txn_id, $morder ) ) {
+			if ( ! pmpro_twocheckoutNotificationMatchesOrder( $morder, $txn_id ) ) {
+				inslog( "ERROR: 2Checkout sale #" . $txn_id . " does not match order (" . $morder->code . "). The order was not processed." );
+			}
+			elseif( pmpro_insChangeMembershipLevel( $txn_id, $morder ) ) {
 				inslog( "Checkout processed (" . $morder->code . ") success!" );
 
 				//hook for successful subscription payments
@@ -217,7 +228,7 @@
 		}
 
 		if(!empty($redirect))
-			wp_redirect($redirect);
+			wp_redirect($redirect); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Destination is built with pmpro_url(), which is filterable and may point to another host (e.g. Network Subsite add-on).
 
 		exit;
 	}
@@ -270,6 +281,166 @@
 		return $r;
 	}
 
+	/**
+	 * Check that a 2Checkout sale can be used to complete an order.
+	 *
+	 * The order must be a 2Checkout order, and the sale must not be on another
+	 * order already. The sale is locked until this request ends, so that
+	 * requests for the same sale are checked one at a time.
+	 *
+	 * @since 3.9.4
+	 *
+	 * @param MemberOrder $morder  The order to complete.
+	 * @param string      $sale_id The 2Checkout sale number.
+	 * @return bool True if the sale can be used to complete the order.
+	 */
+	function pmpro_twocheckoutSaleMatchesOrder( $morder, $sale_id ) {
+		global $wpdb;
+
+		// The order must exist and must have been sent to 2Checkout.
+		if ( empty( $morder->id ) || 'twocheckout' !== $morder->gateway ) {
+			inslog( 'ERROR: The order was not found or is not a 2Checkout order.' );
+			return false;
+		}
+
+		if ( empty( $sale_id ) ) {
+			inslog( 'ERROR: No 2Checkout sale number was sent.' );
+			return false;
+		}
+
+		// Wait for any other request for this sale to finish, so that two requests can't both pass the check below. MySQL releases the lock when this request ends.
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', 'pmpro_2co_' . md5( $sale_id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A database lock has no WordPress API.
+		if ( '1' !== (string) $lock ) {
+			inslog( 'ERROR: Could not lock 2Checkout sale #' . $sale_id . '.' );
+			return false;
+		}
+
+		// The sale must not have been used for another order already.
+		$other_order_id = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads a PMPro custom table with no WordPress API.
+			$wpdb->prepare(
+				"SELECT id FROM $wpdb->pmpro_membership_orders WHERE gateway = 'twocheckout' AND id <> %d AND ( payment_transaction_id = %s OR subscription_transaction_id = %s ) LIMIT 1",
+				$morder->id,
+				$sale_id,
+				$sale_id
+			)
+		);
+		if ( ! empty( $other_order_id ) ) {
+			inslog( 'ERROR: 2Checkout sale #' . $sale_id . ' was already used for order ID ' . $other_order_id . '.' );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check that a return from 2Checkout belongs to the order that it names.
+	 *
+	 * 2Checkout signs the sale number and the total of a return, but not the
+	 * order code. Without these checks, the return for one sale could be used
+	 * to complete a different order.
+	 *
+	 * @since 3.9.4
+	 *
+	 * @param MemberOrder $morder       The order named in the return.
+	 * @param string      $order_number The 2Checkout sale number from the return.
+	 * @param string      $total        The total from the return.
+	 * @return bool True if the return can be used to complete the order.
+	 */
+	function pmpro_twocheckoutReturnMatchesOrder( $morder, $order_number, $total ) {
+		if ( ! pmpro_twocheckoutSaleMatchesOrder( $morder, $order_number ) ) {
+			return false;
+		}
+
+		// Demo sales are not signed with their sale number, so only accept them for sandbox orders. This also means the check for a sale that was already used can't be relied on for demo returns.
+		if ( 'Y' === pmpro_getParam( 'demo', 'REQUEST' ) && ! in_array( $morder->gateway_environment, array( 'sandbox', 'beta-sandbox' ), true ) ) {
+			inslog( 'ERROR: A demo sale can not complete a live order.' );
+			return false;
+		}
+
+		// The sale must be in the site's currency.
+		if ( ! pmpro_twocheckoutCurrencyMatchesSite( pmpro_getParam( 'currency_code', 'REQUEST' ) ) ) {
+			inslog( 'ERROR: The currency of the sale (' . pmpro_getParam( 'currency_code', 'REQUEST' ) . ') is not the currency of this site.' );
+			return false;
+		}
+
+		// The sale must cover the order total.
+		if ( pmpro_round_price( $total ) < pmpro_round_price( $morder->total ) ) {
+			inslog( 'ERROR: The total of the sale (' . $total . ') is less than the order total (' . $morder->total . ').' );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check that a 2Checkout notification for a first payment belongs to the order that it names and covers it.
+	 *
+	 * The price and currency are sent to 2Checkout in the purchase URL, so a buyer
+	 * can change them before paying. The amount and currency that 2Checkout
+	 * reports for the sale are checked against the order here.
+	 *
+	 * 2Checkout reports the amount in the seller's currency (invoice_list_amount and
+	 * list_currency) and in the customer's currency (invoice_cust_amount and
+	 * cust_currency). Either one can cover the order, as long as it is in the
+	 * currency of this site.
+	 *
+	 * 2Checkout only sends the parameters that are turned on in the account's INS
+	 * settings. If list_currency is missing, invoice_list_amount is taken to be in the
+	 * currency of this site, so that good sales still complete on those accounts.
+	 *
+	 * If this sale already completed the order, the notification is for a later payment
+	 * and its amount is not compared with the order.
+	 *
+	 * @since 3.9.5
+	 *
+	 * @param MemberOrder $morder  The order named in the notification.
+	 * @param string      $sale_id The 2Checkout sale number from the notification.
+	 * @return bool True if the notification can be used to complete the order.
+	 */
+	function pmpro_twocheckoutNotificationMatchesOrder( $morder, $sale_id ) {
+		if ( ! pmpro_twocheckoutSaleMatchesOrder( $morder, $sale_id ) ) {
+			return false;
+		}
+
+		// If this sale already completed the order, this is a later payment for it, which can be less than the order total.
+		if ( 'success' === $morder->status && (string) $sale_id === (string) $morder->payment_transaction_id ) {
+			inslog( '2Checkout sale #' . $sale_id . ' already completed order (' . $morder->code . '). The amount was not checked.' );
+			return true;
+		}
+
+		$list_amount   = pmpro_getParam( 'invoice_list_amount', 'REQUEST' );
+		$list_currency = pmpro_getParam( 'list_currency', 'REQUEST' );
+		$cust_amount   = pmpro_getParam( 'invoice_cust_amount', 'REQUEST' );
+		$cust_currency = pmpro_getParam( 'cust_currency', 'REQUEST' );
+		$order_total   = pmpro_round_price( $morder->total );
+
+		$list_covers_order = '' !== $list_amount && pmpro_twocheckoutCurrencyMatchesSite( $list_currency ) && pmpro_round_price( $list_amount ) >= $order_total;
+		$cust_covers_order = '' !== $cust_amount && '' !== $cust_currency && pmpro_twocheckoutCurrencyMatchesSite( $cust_currency ) && pmpro_round_price( $cust_amount ) >= $order_total;
+
+		if ( ! $list_covers_order && ! $cust_covers_order ) {
+			inslog( 'ERROR: The sale does not cover the order total (' . $morder->total . ') in the currency of this site. invoice_list_amount: ' . $list_amount . ' ' . $list_currency . ', invoice_cust_amount: ' . $cust_amount . ' ' . $cust_currency . '. If the amounts are empty, turn on these parameters in the 2Checkout INS settings.' );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check that a currency sent by 2Checkout is the currency of this site.
+	 *
+	 * The currency is only checked when 2Checkout sends one.
+	 *
+	 * @since 3.9.5
+	 *
+	 * @param string $currency The currency code from the request.
+	 * @return bool True if no currency was sent or it matches the site's currency.
+	 */
+	function pmpro_twocheckoutCurrencyMatchesSite( $currency ) {
+		global $pmpro_currency;
+
+		return empty( $currency ) || strtoupper( $currency ) === strtoupper( $pmpro_currency );
+	}
+
 	/*
 		Change the membership level. We also update the membership order to include filtered values.
 	*/
@@ -292,8 +463,7 @@
 		if ( empty( pmpro_getParam( 'message_type', 'REQUEST' ) ) || pmpro_getParam( 'message_type', 'REQUEST' ) === 'ORDER_CREATED' ) {
 			// Apply discount code level changes.
 			if ( ! empty( $discount_code_id ) ) {
-				$sqlQuery                 = "SELECT l.id, cl.*, l.name, l.description, l.allow_signups, l.confirmation FROM $wpdb->pmpro_discount_codes_levels cl LEFT JOIN $wpdb->pmpro_membership_levels l ON cl.level_id = l.id LEFT JOIN $wpdb->pmpro_discount_codes dc ON dc.id = cl.code_id WHERE dc.id = '" . esc_sql( $discount_code_id ) . "' AND cl.level_id = '" . esc_sql( $morder->membership_level->level_id ) . "' LIMIT 1";
-				$morder->membership_level = $wpdb->get_row( $sqlQuery );
+				$morder->membership_level = pmpro_get_discounted_level_for_code( $morder->membership_level->level_id, $morder->discount_code );
 			}
 	
 			// Extend membership if renewal.
@@ -307,6 +477,15 @@
 		//set the start date to current_time('mysql') but allow filters (documented in preheaders/checkout.php)
 		$startdate = apply_filters("pmpro_checkout_start_date", "'" . current_time('mysql') . "'", $morder->user_id, $morder->membership_level);
 		
+		//apply any set expiration date (in days, like the retired Set Expiration Dates Add On)
+		$set_expiration_date      = ! empty( $morder->membership_level->id ) ? pmpro_get_set_expiration_date( $morder->membership_level->id, ! empty( $morder->membership_level->code_id ) ? $morder->membership_level->code_id : null ) : '';
+		$resolved_expiration_date = ! empty( $set_expiration_date ) ? pmpro_resolve_expiration_date_pattern( $set_expiration_date ) : false;
+		if ( ! empty( $resolved_expiration_date ) )
+		{
+			$morder->membership_level->expiration_number = max( 1, intval( round( ( strtotime( $resolved_expiration_date ) - strtotime( date( 'Y-m-d', current_time( 'timestamp' ) ) ) ) / DAY_IN_SECONDS ) ) );
+			$morder->membership_level->expiration_period = 'Day';
+		}
+
 		//fix expiration date
 		if(!empty($morder->membership_level->expiration_number))
 		{
@@ -355,7 +534,7 @@
 			//add discount code use
 			if(!empty($discount_code) && !empty($use_discount_code))
 			{
-				$wpdb->query("INSERT INTO $wpdb->pmpro_discount_codes_uses (code_id, user_id, order_id, timestamp) VALUES('" . esc_sql( $discount_code_id ) . "', '" . esc_sql( $morder->user_id ) . "', '" . esc_sql( $morder->id ) . "', '" . current_time('mysql') . "')");
+				$wpdb->query( $wpdb->prepare( "INSERT INTO $wpdb->pmpro_discount_codes_uses (code_id, user_id, order_id, timestamp) VALUES(%d, %d, %d, %s)", $discount_code_id, $morder->user_id, $morder->id, current_time( 'mysql' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes to a PMPro custom table with no WordPress API.
 			}
 
 			//save first and last name fields
@@ -363,13 +542,13 @@
 			{
 				$old_firstname = get_user_meta($morder->user_id, "first_name", true);
 				if(!empty($old_firstname))
-					update_user_meta($morder->user_id, "first_name", sanitize_text_field($_POST['first_name']));
+					update_user_meta($morder->user_id, "first_name", sanitize_text_field($_POST['first_name'])); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- update_user_meta() unslashes its value, so the slashed $_POST value is passed as WordPress expects.
 			}
 			if(!empty($_POST['last_name']))
 			{
 				$old_lastname = get_user_meta($morder->user_id, "last_name", true);
 				if(!empty($old_lastname))
-					update_user_meta($morder->user_id, "last_name", sanitize_text_field($_POST['last_name']));
+					update_user_meta($morder->user_id, "last_name", sanitize_text_field($_POST['last_name'])); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- update_user_meta() unslashes its value, so the slashed $_POST value is passed as WordPress expects.
 			}
 
 			//hook
@@ -439,7 +618,7 @@
 		global $wpdb;
 
 		//check that txn_id has not been previously processed
-		$old_txn = $wpdb->get_var("SELECT payment_transaction_id FROM $wpdb->pmpro_membership_orders WHERE payment_transaction_id = '" . esc_sql( $txn_id ) . "' LIMIT 1");
+		$old_txn = $wpdb->get_var("SELECT payment_transaction_id FROM $wpdb->pmpro_membership_orders WHERE payment_transaction_id = '" . esc_sql( $txn_id ) . "' LIMIT 1"); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Duplicate-transaction check against the PMPro orders table; must hit the database, not a cache.
 
 		if( empty( $old_txn ) ) {
 
@@ -449,16 +628,16 @@
 			$morder->membership_id = $last_order->membership_id;
 			$morder->payment_transaction_id = $txn_id;
 			$morder->subscription_transaction_id = $last_order->subscription_transaction_id;
-			$morder->InitialPayment = sanitize_text_field($_POST['item_list_amount_1']);	//not the initial payment, but the class is expecting that
-			$morder->PaymentAmount = sanitize_text_field($_POST['item_list_amount_1']);
-			$morder->datetime = sanitize_text_field($_POST['timestamp']);
+			$morder->InitialPayment = isset( $_POST['item_list_amount_1'] ) ? sanitize_text_field( wp_unslash( $_POST['item_list_amount_1'] ) ) : '';	//not the initial payment, but the class is expecting that
+			$morder->PaymentAmount = isset( $_POST['item_list_amount_1'] ) ? sanitize_text_field( wp_unslash( $_POST['item_list_amount_1'] ) ) : '';
+			$morder->datetime = isset( $_POST['timestamp'] ) ? sanitize_text_field( wp_unslash( $_POST['timestamp'] ) ) : '';
 
 			//Assume no tax for now. Add ons will handle it later.
 			$morder->tax = 0;
 
-			$morder->FirstName = sanitize_text_field($_POST['customer_first_name']);
-			$morder->LastName = sanitize_text_field($_POST['customer_last_name']);
-			$morder->Email = sanitize_text_field($_POST['customer_email']);
+			$morder->FirstName = isset( $_POST['customer_first_name'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_first_name'] ) ) : '';
+			$morder->LastName = isset( $_POST['customer_last_name'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_last_name'] ) ) : '';
+			$morder->Email = isset( $_POST['customer_email'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_email'] ) ) : '';
 
 			$morder->gateway = $last_order->gateway;
 			$morder->gateway_environment = $last_order->gateway_environment;
