@@ -99,10 +99,14 @@ final class SharedTrial
     {
         return Membership::locked('user:' . $user, function () use ($user, $body) {
             $intent = self::reservation($user);
+            $reason = $body['reason'] ?? '';
+            $failedGoogleSignup = in_array($reason, ['payment_declined','billing_unavailable'], true)
+                && ($intent['provider'] ?? '') === 'google'
+                && ($intent['previous_hash'] ?? null) === '';
             if (!$intent || !in_array($intent['provider'], ['apple','google'], true)
                 || empty($intent['intent_id']) || $intent['intent_id'] !== ($body['intent_id'] ?? null)
-                || !in_array($body['reason'] ?? '', ['not_started','user_cancelled'], true)
-                || !empty($intent['pending_hash'])) {
+                || (!$failedGoogleSignup && !in_array($reason, ['not_started','user_cancelled'], true))
+                || !empty($intent['pending_hash']) || !empty($intent['awaiting_link'])) {
                 return Membership::error('intent_unavailable', 'Actualiza tu membresía antes de volver a intentarlo.', 409);
             }
             self::clear($user, $intent);
@@ -110,17 +114,67 @@ final class SharedTrial
         });
     }
     /** Called under the same lock and transaction as persistence. Old restores cannot release a new attempt. */
-    public static function settle(int $user, array $data, string $hash, bool $new): void
+    public static function settle(int $user, array $data, string $hash, bool $new, ?string $linkedProduct = null, ?array $previous = null): void
     {
         $intent = self::reservation($user);
-        if (!$intent || $intent['provider'] !== $data['provider'] || $intent['product_id'] !== $data['product_id']
-            || (!$new && ($intent['pending_hash'] ?? '') !== $hash)
-            || (($intent['pending_hash'] ?? $hash) !== $hash)
-            || (!empty($intent['previous_hash']) && $intent['previous_hash'] !== Membership::referenceHash($data['provider'], $data['linked_reference'] ?? ''))) {
+        if (!$intent || $intent['provider'] !== $data['provider'] || ($intent['pending_hash'] ?? $hash) !== $hash) {
             return;
         }
-        if (in_array($data['status'], ['pending','hold','paused'], true)) {
+        $bound = isset($intent['pending_hash']);
+        $target = $intent['product_id'] === $data['product_id'];
+        if (!empty($intent['previous_hash'])) {
+            // Google can return the old plan and later the new one on the same token.
+            $linked = $data['linked_reference'] ?? '';
+            if ($data['provider'] !== 'google' || $intent['previous_hash'] === $hash
+                || ($target && ($data['base_plan_id'] ?? '') !== $intent['base_plan_id'])) {
+                return;
+            }
+            // Google omits the origin while a payment is pending. Bind the attempt
+            // for cancellation, but never treat it as proof of a replacement.
+            if ($linked !== '') {
+                if ($intent['previous_hash'] !== Membership::referenceHash('google', $linked)) {
+                    return;
+                }
+                unset($intent['awaiting_link']);
+            } elseif (!$bound || !empty($intent['awaiting_link'])) {
+                if ($target && $bound && $data['status'] === 'expired' && ($previous['state'] ?? '') === 'pending') {
+                    self::clear($user, $intent);
+                    return;
+                }
+                if (!$target || !$new || $data['status'] !== 'pending') {
+                    return;
+                }
+                $intent['awaiting_link'] = true;
+            }
+            // Before binding was introduced, the target could already be stored.
+            if (!$new && !$bound && (!$linkedProduct || $linkedProduct === $intent['product_id'])) {
+                return;
+            }
+            $fromPending = $bound && ($previous['state'] ?? '') === 'pending' && $linked !== '';
+            if (!$target && ((!$new && !$fromPending) || $linkedProduct !== $data['product_id'] || $data['status'] !== 'active'
+                || $data['auto_renew'] || $data['expires_at'] <= time())) {
+                return;
+            }
+        } elseif (!$target) {
+            return;
+        } elseif (!$new && !$bound) {
+            // Apple may keep the original trial on a paid resubscription. Older
+            // verifiers only have offer_id, so keep the stricter check for them.
+            $currentOffer = array_key_exists('current_offer_id', $data) ? $data['current_offer_id'] : ($data['offer_id'] ?? null);
+            if ($data['provider'] !== 'apple' || !$previous || $previous['state'] !== 'expired'
+                || (int) $previous['expires_at'] > time() || $data['status'] !== 'active' || $data['expires_at'] <= time()
+                || $intent['offer_id'] !== '' || $currentOffer !== ''
+                || $previous['account_token'] !== strtolower($data['account_token'])
+                || $previous['environment'] !== $data['environment']) {
+                return;
+            }
+        }
+        if (!$target || in_array($data['status'], ['pending','hold','paused'], true)) {
             $intent['pending_hash'] = $hash;
+            if (!$target) {
+                // Only a verified replacement can outlive the 24-hour checkout window.
+                $intent['expires'] = max($intent['expires'], $data['expires_at'] + 300);
+            }
             update_user_meta($user, 'cde_purchase_intent', $intent);
             if (self::reservation($user) !== $intent) {
                 throw new \RuntimeException('No se pudo guardar la operación pendiente');
@@ -166,11 +220,26 @@ final class SharedTrial
             update_user_meta($user, 'cde_billing_review', $issues);
         }
     }
-    public static function consume(int $user, string $referenceHash): bool|\WP_Error
+    // Only the remaining time on the original Google plan may follow a replacement token.
+    private static function continuesTrial(int $user, string $hash, string $owner, array $data, ?array $origin): bool
+    {
+        if (!$origin || $data['provider'] !== 'google' || $origin['provider'] !== 'google'
+            || $owner === '' || $owner !== $origin['reference_hash'] || $origin['state'] !== 'active'
+            || $origin['environment'] !== $data['environment'] || $origin['account_token'] !== strtolower($data['account_token'])
+            || $origin['product_id'] !== $data['product_id'] || $data['status'] !== 'active' || $data['auto_renew']
+            || $data['expires_at'] <= time() || $data['expires_at'] > (int) $origin['expires_at']) {
+            return false;
+        }
+        $intent = self::reservation($user);
+        return ($intent['provider'] ?? '') === 'google' && $intent['previous_hash'] === $owner
+            && ($intent['pending_hash'] ?? $hash) === $hash && $intent['offer_id'] === ''
+            && $intent['product_id'] !== $data['product_id'];
+    }
+    public static function consume(int $user, string $referenceHash, array $data = [], ?array $origin = null): bool|\WP_Error
     {
         $used = self::used($user);
         $owner = get_user_meta($user, 'cde_trial_reference', true);
-        if ($used && $owner !== $referenceHash) {
+        if ($used && $owner !== $referenceHash && !self::continuesTrial($user, $referenceHash, $owner, $data, $origin)) {
             return Membership::error('trial_already_used', 'La prueba de esta cuenta ya se utilizó. Contacta con soporte para revisar esta compra.', 409);
         }
         if (!$used) {
@@ -211,7 +280,7 @@ final class SharedTrial
                 if (self::reservation($user)) {
                     return Membership::error('purchase_in_progress', 'Hay una contratación iniciada. Comprueba su resultado antes de contratar de nuevo.', 409);
                 }
-                if (!Membership::salesOpen('google') && !Membership::salesOpen('apple')) {
+                if (!Membership::salesOpen('google', $user) && !Membership::salesOpen('apple', $user)) {
                     return true;
                 }
                 foreach (Membership::webSubscriptions($user) as $subscription) {

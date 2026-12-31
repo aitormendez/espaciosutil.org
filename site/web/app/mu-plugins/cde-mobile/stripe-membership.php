@@ -103,7 +103,10 @@ final class StripeMembership
             return Membership::error('stripe_unavailable', 'No se pudo comprobar el cambio. Actualiza el estado antes de repetirlo.', 503);
         }
         $data = json_decode(wp_remote_retrieve_body($response), true);
-        if (!is_array($data) || ($data['id'] ?? '') !== $id || ($data['livemode'] ?? null) !== (Membership::environment() === 'production')) {
+        if (!is_array($data) || ($data['id'] ?? '') !== $id || ($data['livemode'] ?? null) !== (Membership::environment() === 'production')
+            || !is_string($data['status'] ?? null) || $data['status'] === ''
+            || !is_bool($data['cancel_at_period_end'] ?? null)
+            || (isset($data['current_period_end']) && (!is_int($data['current_period_end']) || $data['current_period_end'] < 1))) {
             return Membership::error('stripe_environment', 'No se pudo validar la suscripción.', 503);
         }
         return $data;
@@ -126,6 +129,9 @@ final class StripeMembership
     }
     public static function manage(int $user, array $body): array|\WP_Error
     {
+        if (!in_array($body['action'] ?? null, ['cancel_renewal', 'resume_renewal'], true)) {
+            return Membership::error('invalid_action', 'Elige si quieres cancelar o reactivar la renovación.');
+        }
         if (!Sessions::limit('membership-manage:' . $user, 12)) {
             return Membership::error('rate_limited', 'Espera unos minutos.', 429);
         }
@@ -157,6 +163,10 @@ final class StripeMembership
                 if (is_wp_error($current)) {
                     return $current;
                 }
+            }
+            if ($current['cancel_at_period_end'] !== $cancel ||
+                !in_array($current['status'], ['active','trialing','past_due'], true)) {
+                return Membership::error('stripe_unconfirmed', 'Stripe no ha confirmado el cambio. Actualiza el estado de la suscripción.', 409);
             }
             // No usar cancel_at_gateway de PMPro: cancelaría ahora y afectaría a facturas.
             return ['status' => $cancel ? 'renewal_cancelled' : 'renewal_resumed','auto_renew' => !$current['cancel_at_period_end'],'expires_at' => isset($current['current_period_end']) ? gmdate('c', (int) $current['current_period_end']) : null];

@@ -4,6 +4,14 @@ Para desplegar, seguir el [procedimiento de producción](production-runbook.md) 
 
 Actualización 2026-09-19: prueba compartida Google/web implementada y validada con cuentas sintéticas en staging; proveedores deshabilitados. Ninguna prueba de este directorio demuestra una transacción auténtica de Apple, Google o Stripe.
 
+## Ensayo aislado y control de staging
+
+Para comprobar el contrato de respuestas, ejecutar la matriz con `CDE_MATRIX_CONTRACT=1` y dirigir su salida a `scripts/validate-memberships.py --matrix` del proyecto móvil. La opción añade líneas `CDE_MATRIX_STATE` con estados generados en las tablas temporales. Sustituye el identificador de cuenta por el valor fijo del validador. El modo normal mantiene la salida resumida. Incluir `staging-notice-test.php` junto a la matriz y `google-notice-trace.php` entre los módulos de la copia privada. Comprobar la salida correcta de ambos procesos, la retirada de las cuentas temporales y que existan ejemplos con y sin cambio previsto. No suministrar datos de cuentas reales al validador.
+
+Ejecutar `bash scripts/cde-billing/staging-matrix.sh` desde una copia privada del repositorio en el servidor de staging. Requiere WordPress y PMPro instalados, los tres niveles y una lección activa. Usar una ruta temporal privada fuera de la raíz pública y retirarla después. El proceso carga los módulos candidatos solo en WP-CLI. Usa tablas temporales de la conexión, un catálogo ficticio, verificador externo desactivado y transporte web simulado. No ejecuta la cola general ni dispara compras. Una salida distinta de cero invalida el ensayo.
+
+Ejecutar `wp eval-file /ruta/privada/staging-health.php --skip-themes --quiet` desde el directorio activo de WordPress de staging. Es una lectura agregada. El código 2 indica una incidencia y el 0 indica que ninguno de los umbrales se ha superado. Revisar cualquier error de ejecución por separado. El control detecta programación ausente o atrasada más de cinco minutos, compras sin verificar durante más de quince minutos, estados activos o en gracia vencidos hace al menos cinco minutos, solapamiento de derechos nativos, conflictos registrados o filas de otro entorno. Un pago pendiente reciente se cuenta sin activar la alarma. No ejecuta avisos, reparaciones ni llamadas a las tiendas.
+
 ## Arquitectura
 
 La app envía únicamente una referencia de compra. WordPress controla la cuenta, el producto permitido, el entorno y la persistencia; `store_verify.py` consulta al proveedor mediante su biblioteca o API autenticada. Una notificación autenticada provoca otra consulta al proveedor y no concede acceso por sí misma. Las referencias se cifran con libsodium y se vinculan a una única cuenta, también después de eliminarla. No se crea una suscripción Stripe para una compra de tienda.
@@ -58,6 +66,12 @@ Los pedidos CDE de otro entorno explícito se excluyen. La comprobación de Stri
 El cron de staging ejecuta cada cinco minutos desde el directorio `current` la orden `/usr/bin/flock -n /srv/www/espaciosutil.org/shared/cde-billing/reconcile.lock /usr/bin/wp cron event run cde_mobile_reconcile_memberships --quiet`. Usar el `wp-cli.yml` de la versión activa. Comprobar dos ciclos automáticos antes de validar el ensayo independiente del controlador con una referencia sintética.
 
 Las pruebas CLI de staging se lanzan desde `current`, sin compras nativas preexistentes y bajo el mismo bloqueo de reconciliación. Copiar estos scripts a una carpeta privada fuera de la raíz pública. Ejecutar `wp eval-file "$B/staging-test.php"`, `wp eval-file "$B/stripe-staging-test.php"` y `CDE_MU_TEST="$(realpath web/app/mu-plugins)" wp eval-file "$B/staging-race.php" "$B/staging-race.php"`. Comprobar que no persisten cuentas temporales, pedidos ni filas nativas. La prueba concurrente usa tres procesos independientes y una barrera de arranque.
+
+### Ensayo aislado con suscripciones de prueba ya registradas
+
+Para validar únicamente los candidatos de `membership.php` y `stripe-membership.php` junto a los módulos instalados, preparar en staging un directorio privado que conserve sus rutas relativas en `site/web/app/mu-plugins/cde-mobile/` y las de los tres ensayos PHP anteriores en `scripts/cde-billing/`. Incluir allí el lanzador y usar `bash scripts/cde-billing/staging-isolated.sh`. El proceso crea una copia temporal de los módulos para WP-CLI. Cada conexión usa una tabla temporal con el esquema de las suscripciones y sin filas anteriores. La prueba de concurrencia comparte las reservas de una sola cuenta ficticia mediante los metadatos de WordPress. No se debe ejecutar desde el servidor web ni usar para validar cambios en otros módulos. Comprobar al terminar la limpieza de cuentas, pedidos y contratos de ensayo y la conservación de los registros anteriores.
+
+El ensayo intercepta HTTP y correo y usa datos sintéticos. El permiso de ventas de Apple exige `sales_enabled` explícito, independiente del verificador. La modalidad de ensayo separado sigue exigiendo su cuenta ficticia y `rehearsal_enabled`. La respuesta de Stripe debe confirmar estado y renovación. Ante ausencia o discrepancia, volver a consultar antes de repetir una operación.
 
 ## Ejecución del verificador y notificaciones Google
 

@@ -21,7 +21,16 @@ final class Access
         if (!function_exists('pmpro_hasMembershipLevel') || !function_exists('pmpro_has_membership_access')) {
             return self::error('membership_unavailable', 503);
         }
-        return pmpro_hasMembershipLevel([11, 12, 13], $user) ? true : self::error('membership_required', 403);
+        if (pmpro_hasMembershipLevel([11, 12, 13], $user)) {
+            return true;
+        }
+        if (class_exists(Membership::class) && Membership::synchronizing($user)) {
+            if (Membership::renewalPending($user)) {
+                return Membership::error('renewal_sync', 'Estamos comprobando la renovación de tu membresía. Vuelve a intentarlo en unos segundos. No repitas el pago.', 503);
+            }
+            return Membership::error('plan_change_sync', 'Estamos comprobando el cambio de plan. Vuelve a intentarlo en unos segundos sin repetir la compra.', 503);
+        }
+        return self::error('membership_required', 403);
     }
 
     public static function lesson(int $id, int $user, bool $course = true): bool|\WP_Error

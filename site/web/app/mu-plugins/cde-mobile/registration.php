@@ -4,6 +4,14 @@ namespace EspacioSutil\Mobile;
 
 final class Registration
 {
+    // Transport for fictional mailboxes only. The normal confirmation and password rules still apply.
+    private static function simulatedMailbox(string $email): bool
+    {
+        return defined('WP_ENV') && WP_ENV === 'staging' && Membership::environment() === 'sandbox'
+            && preg_match('/^cde-[a-f0-9]{12}@example\.invalid$/D', $email) === 1
+            && (Membership::config()['rehearsal_registration'] ?? false) === true;
+    }
+
     public static function start(array $body): array|\WP_Error
     {
         $email = strtolower(sanitize_email($body['email']));
@@ -21,13 +29,20 @@ final class Registration
         // No revelar si existe una cuenta ni sobrescribirla durante el alta.
         $exists = (bool) email_exists($email);
         $message = $exists ? 'Ya hay una cuenta asociada a este correo. Inicia sesión o recupera la contraseña desde la app.' : "Tu código para crear la cuenta es: $code\n\nCaduca en 15 minutos. Si no has solicitado el alta, ignora este mensaje.";
-        if (!wp_mail($email, 'Tu cuenta de Espacio Sutil', $message)) {
+        $simulated = !$exists && self::simulatedMailbox($email);
+        if ($simulated) {
+            $pending['rehearsal'] = true;
+        } elseif (!wp_mail($email, 'Tu cuenta de Espacio Sutil', $message)) {
             return Membership::error('email_delivery_failed', 'No se pudo enviar el correo. Inténtalo más tarde.', 503);
         }
         if (!$exists && !set_transient('cde-register-' . hash('sha256', $token), $pending, 900)) {
             return Membership::error('registration_unavailable', 'No se pudo iniciar el registro.', 503);
         }
-        return ['registration_token' => $token,'expires_at' => gmdate('c', $expires)];
+        $response = ['registration_token' => $token,'expires_at' => gmdate('c', $expires)];
+        if ($simulated) {
+            $response['sandbox_code'] = $code;
+        }
+        return $response;
     }
     public static function confirm(array $body): array|\WP_Error
     {
@@ -50,11 +65,15 @@ final class Registration
                     delete_transient($key);
                     return Membership::error('account_exists', 'La cuenta ya existe. Inicia sesión o recupera tu contraseña.', 409);
                 }
+                $synthetic = ($p['rehearsal'] ?? false) === true;
+                if ($synthetic && !self::simulatedMailbox($p['email'])) {
+                    return Membership::error('registration_unavailable', 'El ensayo está cerrado.', 503);
+                }
                 $result = wp_insert_user(['user_login' => 'cde_' . str_replace('-', '', wp_generate_uuid4()),'user_email' => $p['email'],'display_name' => $p['name'],'user_pass' => $body['password'],'role' => 'subscriber']);
                 if (is_wp_error($result)) {
                     return Membership::error('registration_unavailable', 'No se pudo crear la cuenta. Inténtalo de nuevo.', 503);
                 }
-                update_user_meta($result, 'cde_email_verified_at', gmdate('c'));
+                update_user_meta($result, $synthetic ? 'cde_rehearsal_address' : 'cde_email_verified_at', $synthetic ? $p['email'] : gmdate('c'));
                 delete_transient($key);
                 return ['status' => 'created'];
             });
